@@ -28,6 +28,7 @@ public static class ExecutionerProtocolJson
         ArgumentNullException.ThrowIfNull(json);
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
+        RejectDuplicateProperties(root);
         RequireProperties(root, "protocolVersion", "correlationId", "operation");
         if (root.GetProperty("operation").ValueKind == JsonValueKind.Object)
             RequireProperties(root.GetProperty("operation"),
@@ -54,12 +55,38 @@ public static class ExecutionerProtocolJson
     {
         ArgumentNullException.ThrowIfNull(json);
         using var document = JsonDocument.Parse(json);
+        RejectDuplicateProperties(document.RootElement);
         RequireProperties(document.RootElement, "correlationId", "outcome");
 
         var response = JsonSerializer.Deserialize<ExecutionerResponseEnvelope>(json, Options)
             ?? throw new JsonException("Executioner response cannot be null.");
         ValidateResponse(response);
         return response;
+    }
+
+    // JSON permits duplicate member names, but consumers can interpret them
+    // differently. Reject them at every depth before deserialization so the
+    // same request cannot have parser-dependent meanings across transports.
+    private static void RejectDuplicateProperties(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+            {
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (!names.Add(property.Name))
+                        throw new JsonException("Duplicate protocol property names are not allowed.");
+                    RejectDuplicateProperties(property.Value);
+                }
+                break;
+            }
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                    RejectDuplicateProperties(item);
+                break;
+        }
     }
 
     private static void RequireProperties(JsonElement element, params string[] names)
