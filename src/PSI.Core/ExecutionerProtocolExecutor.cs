@@ -37,9 +37,10 @@ public sealed class ExecutionerProtocolExecutor : IOperationExecutor
         cancellationToken.ThrowIfCancellationRequested();
 
         string requestJson;
+        string correlationId;
         try
         {
-            var correlationId = _correlationIdFactory();
+            correlationId = _correlationIdFactory();
             var request = new ExecutionerRequestEnvelope(
                 ExecutionerProtocolValidator.CurrentProtocolVersion,
                 correlationId,
@@ -88,7 +89,7 @@ public sealed class ExecutionerProtocolExecutor : IOperationExecutor
             return ExecutionResult.Failure("invalid_executioner_response");
         }
 
-        if (!string.Equals(request.CorrelationId, response.CorrelationId, StringComparison.Ordinal))
+        if (!string.Equals(correlationId, response.CorrelationId, StringComparison.Ordinal))
             return ExecutionResult.Failure("correlation_mismatch");
 
         return response.Outcome switch
