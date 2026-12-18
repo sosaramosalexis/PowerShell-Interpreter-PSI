@@ -573,3 +573,84 @@ public class ExecutionerProtocolTests
     }
 
 }
+
+    [Fact]
+    public void RequestRoundTripPreservesBoundaryLengthIdentifiersAndNestedTypedValues()
+    {
+        var boundaryName = new string('x', ExecutionerProtocolValidator.MaximumOperationNameLength);
+        var boundaryArgumentName = new string('a', ExecutionerProtocolValidator.MaximumArgumentNameLength);
+        var boundaryCorrelation = new string('c', ExecutionerProtocolValidator.MaximumCorrelationIdLength);
+        using var values = JsonDocument.Parse(
+            """{"empty":"","zero":0,"negative":-9223372036854775808,"decimal":1.25,"truth":false,"nothing":null,"array":[null,true,{"nested":"value"}]}""");
+        var arguments = values.RootElement.EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value.Clone());
+        arguments[boundaryArgumentName] = JsonDocument.Parse("\"boundary\"").RootElement.Clone();
+
+        var request = new ExecutionerRequestEnvelope(1, boundaryCorrelation,
+            new ExecutionerOperation(boundaryName, boundaryName, boundaryName, arguments));
+
+        var json = ExecutionerProtocolJson.SerializeRequest(request);
+        var restored = ExecutionerProtocolJson.DeserializeRequest(json);
+
+        Assert.Equal(request.ProtocolVersion, restored.ProtocolVersion);
+        Assert.Equal(boundaryCorrelation, restored.CorrelationId);
+        Assert.Equal(boundaryName, restored.Operation.CommandName);
+        Assert.Equal(boundaryName, restored.Operation.ModuleName);
+        Assert.Equal(boundaryName, restored.Operation.ParameterSetName);
+        Assert.Equal(JsonValueKind.Array, restored.Operation.Arguments["array"].ValueKind);
+        Assert.Equal(JsonValueKind.Object,
+            restored.Operation.Arguments["array"][2].ValueKind);
+        Assert.Equal(long.MinValue, restored.Operation.Arguments["negative"].GetInt64());
+        Assert.Equal(1.25, restored.Operation.Arguments["decimal"].GetDouble());
+        Assert.Equal("boundary", restored.Operation.Arguments[boundaryArgumentName].GetString());
+    }
+
+    [Theory]
+    [InlineData(ExecutionerOutcome.Succeeded)]
+    [InlineData(ExecutionerOutcome.AuthorizationDenied)]
+    [InlineData(ExecutionerOutcome.SubmissionRejected)]
+    [InlineData(ExecutionerOutcome.Failed)]
+    public void ResponseRoundTripPreservesAllStableFieldsAndBoundaryValues(ExecutionerOutcome outcome)
+    {
+        var response = new ExecutionerResponseEnvelope(
+            new string('r', ExecutionerProtocolValidator.MaximumCorrelationIdLength),
+            outcome,
+            Output: outcome == ExecutionerOutcome.Succeeded
+                ? new string('o', ExecutionerProtocolJson.MaximumOutputLength)
+                : null,
+            ErrorCode: outcome == ExecutionerOutcome.Succeeded
+                ? null
+                : new string('e', ExecutionerProtocolJson.MaximumErrorCodeLength),
+            Error: outcome == ExecutionerOutcome.Succeeded
+                ? null
+                : new string('!', ExecutionerProtocolJson.MaximumErrorMessageLength));
+
+        var json = ExecutionerProtocolJson.SerializeResponse(response);
+        var restored = ExecutionerProtocolJson.DeserializeResponse(json);
+
+        Assert.Equal(response, restored);
+        Assert.Contains($"\"outcome\":\"{outcome switch
+        {
+            ExecutionerOutcome.Succeeded => "succeeded",
+            ExecutionerOutcome.AuthorizationDenied => "authorization_denied",
+            ExecutionerOutcome.SubmissionRejected => "submission_rejected",
+            ExecutionerOutcome.Failed => "failed",
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome))
+        }}\"", json);
+    }
+
+    [Theory]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}},"extra":true}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}},"protocolversion":1}""")]
+    [InlineData("""{"correlationId":"corr","outcome":"succeeded","extra":true}""")]
+    [InlineData("""{"correlationId":"corr","outcome":"succeeded","output":"ok","Output":"shadow"}""")]
+    public void RoundTripBoundaryContinuesRejectingUnknownAndNonCanonicalFields(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+        {
+            if (json.Contains("\"protocolVersion\""))
+                ExecutionerProtocolJson.DeserializeRequest(json);
+            else
+                ExecutionerProtocolJson.DeserializeResponse(json);
+        });
+    }
