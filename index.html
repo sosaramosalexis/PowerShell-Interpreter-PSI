@@ -19,7 +19,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:20px;ma
 <header><div class="brand"><div class="mark">Ψ</div><div><div class="eyebrow">Open development status</div><h1>PowerShell Interpreter</h1></div></div><nav class="toplinks"><a href="https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-">Repository</a><a href="https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-/actions">All Actions</a><a href="https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-/pull/1">Development PR</a></nav></header>
 <section class="hero"><div class="eyebrow">Public project dashboard</div><h2>See what is being built.<br>See what is passing.</h2><p>A live, read-only view of PSI development, GitHub Actions, and cross-platform validation. CI information is retrieved directly from GitHub; no sign-in or access token is required.</p><div class="herofoot"><span class="pill"><i class="dot" id="overallDot"></i><span id="overallText">Loading CI status…</span></span><span class="pill">Ubuntu + Windows</span><span class="pill">Auto refresh · 3 min</span></div></section>
 <div class="grid">
-<section class="card"><h3> CURRENT DEVELOPMENT</h3><div class="eyebrow">Checkpoint 37</div><div class="big">Executioner protocol deserialization failure normalization</div><p class="muted">Ensure malformed inbound JSON fails through a stable protocol validation boundary without leaking constructor or model-mapping exceptions, and never reaches transport or public result mapping.</p><div class="bar"><span style="width:37%"></span></div><div class="sub">In progress · Checkpoint sequence tracked in the repository documentation</div></section>
+<section class="card"><h3> CURRENT DEVELOPMENT</h3><div class="eyebrow">Checkpoint 38</div><div class="big">Executioner protocol serialization failure normalization</div><p class="muted">Ensure malformed inbound JSON fails through a stable protocol validation boundary without leaking constructor or model-mapping exceptions, and never reaches transport or public result mapping.</p><div class="bar"><span style="width:37%"></span></div><div class="sub">In progress · Checkpoint sequence tracked in the repository documentation</div></section>
 <section class="card"><h3>SAFETY BOUNDARY</h3><div class="big">No live execution</div><p class="muted">Current development uses a fake transport only. No live PowerShell execution, tenant connector, authentication flow, or privileged command execution is enabled.</p><div class="pill">Architecture guardrail</div></section>
 <section class="card third"><h3>ACTIVE BRANCH</h3><div class="big" style="font-size:19px">phase-1-foundation</div><div class="sub">Development branch</div></section>
 <section class="card third"><h3>BRANCH HEAD</h3><div class="mono" id="headSha">Loading…</div><div class="sub" id="headTime">Checking GitHub…</div></section>
@@ -34,7 +34,7 @@ const owner="sosaramosalexis",repo="PowerShell-Interpreter-PSI-",branch="phase-1
 const el=id=>document.getElementById(id);
 function stateLabel(run){if(run.status!=="completed")return "IN PROGRESS";return run.conclusion==="success"?"PASSED":(run.conclusion||"COMPLETED").replaceAll("_"," ").toUpperCase()}
 function stateClass(run){if(run.status!=="completed")return "pending";return run.conclusion==="success"?"success":"failure"}
-async function get(url){const r=await fetch(url,{headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw new Error("GitHub API returned "+r.status);return r.json()}
+async function get(url){const separator=url.includes("?")?"&":"?";const r=await fetch(url+separator+"_refresh="+Date.now(),{cache:"no-store",headers:{Accept:"application/vnd.github+json","Cache-Control":"no-cache","Pragma":"no-cache"}});if(!r.ok)throw new Error("GitHub API returned "+r.status);return r.json()}
 async function refresh(){
  const refreshButton=el("refreshButton");if(refreshButton){refreshButton.disabled=true;refreshButton.textContent="Refreshing…"}
  try{
@@ -42,10 +42,12 @@ async function refresh(){
   const sha=commit.sha;el("headSha").textContent=sha.slice(0,12);el("headTime").textContent="Latest commit · "+new Date(commit.commit.committer.date).toLocaleString();
   el("prState").textContent=pr.merged?"Merged":pr.state==="open"?"Open":"Closed";
   const matching=runs.workflow_runs.filter(x=>x.head_sha===sha);
-  const active=matching.find(x=>x.status!=="completed"),failed=matching.find(x=>x.conclusion==="failure"),passed=matching.find(x=>x.conclusion==="success");
-  const best=active||failed||passed;
-  el("overallText").textContent=best?(active?"Validation running":failed?"Latest matching run failed":"Latest matching run passed"):"Waiting for Actions on current commit";
-  el("overallDot").className="dot "+(active?"":failed?"bad":passed?"ok":"");
+  matching.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  const latest=matching[0];
+  const latestFailed=latest?.status==="completed"&&latest.conclusion!=="success";
+  const latestPassed=latest?.status==="completed"&&latest.conclusion==="success";
+  el("overallText").textContent=latest?(latest.status!=="completed"?"Latest validation running":latestFailed?"Latest matching run failed":"Latest matching run passed"):"Waiting for Actions on current commit";
+  el("overallDot").className="dot "+(latest?.status!=="completed"?"":latestFailed?"bad":latestPassed?"ok":"");
   if(!matching.length){el("runs").innerHTML='<div class="empty">No workflow run found for the current branch head yet. <a href="https://github.com/'+owner+'/'+repo+'/actions">Open all Actions</a>.</div>'}
   else{
    const recent=matching.slice(0,6);
