@@ -207,8 +207,8 @@ public class ExecutionerProtocolTests
     }
 
     [Theory]
-    [InlineData("""{"correlationId":"corr","outcome":"failed"}""")]
-    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","parameterSetName":"Name","arguments":{}}}""")]
+    [InlineData("""{"outcome":"failed"}""")]
+    [InlineData("""{"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""")]
     [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name"}}""")]
     public void JsonDeserializationRejectsMissingRequiredFields(string json)
     {
