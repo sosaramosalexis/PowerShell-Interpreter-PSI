@@ -266,6 +266,72 @@ public class ExecutionerProtocolTests
     }
 
     [Fact]
+    public void ProtocolOperationNamesAcceptTheMaximumLengthAndRejectLongerValues()
+    {
+        var validName = new string('x', ExecutionerProtocolValidator.MaximumOperationNameLength);
+        var valid = new ExecutionerRequestEnvelope(1, "corr", new ExecutionerOperation(
+            validName, validName, validName, new Dictionary<string, JsonElement>
+            {
+                [validName] = JsonDocument.Parse("1").RootElement.Clone()
+            }));
+        Assert.True(ExecutionerProtocolValidator.Validate(valid).IsValid);
+
+        var invalid = new ExecutionerRequestEnvelope(1, "corr", new ExecutionerOperation(
+            validName + "x", null, "Name", new Dictionary<string, JsonElement>()));
+        Assert.Equal("CommandNameInvalid",
+            Assert.Single(ExecutionerProtocolValidator.Validate(invalid).Issues).Code);
+    }
+
+    [Fact]
+    public void ProtocolRejectsMoreThanMaximumArgumentCount()
+    {
+        using var document = JsonDocument.Parse("0");
+        var arguments = Enumerable.Range(0, ExecutionerProtocolValidator.MaximumArgumentCount + 1)
+            .ToDictionary(index => $"arg{index}", _ => document.RootElement.Clone());
+        var request = new ExecutionerRequestEnvelope(1, "corr",
+            new ExecutionerOperation("Get-Service", null, "Name", arguments));
+
+        Assert.Equal("TooManyArguments",
+            Assert.Single(ExecutionerProtocolValidator.Validate(request).Issues).Code);
+    }
+
+    [Fact]
+    public void ResponseErrorMetadataEnforcesDocumentedFieldLimits()
+    {
+        var valid = new ExecutionerResponseEnvelope("corr", ExecutionerOutcome.Failed,
+            ErrorCode: new string('c', ExecutionerProtocolJson.MaximumErrorCodeLength),
+            Error: new string('e', ExecutionerProtocolJson.MaximumErrorMessageLength));
+        Assert.NotEmpty(ExecutionerProtocolJson.SerializeResponse(valid));
+
+        var invalidCode = valid with
+        {
+            ErrorCode = new string('c', ExecutionerProtocolJson.MaximumErrorCodeLength + 1)
+        };
+        var invalidMessage = valid with
+        {
+            Error = new string('e', ExecutionerProtocolJson.MaximumErrorMessageLength + 1)
+        };
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(invalidCode));
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(invalidMessage));
+    }
+
+    [Fact]
+    public void ResponseDeserializationRejectsOversizedErrorMetadata()
+    {
+        var error = new string('e', ExecutionerProtocolJson.MaximumErrorMessageLength + 1);
+        var json = JsonSerializer.Serialize(new
+        {
+            correlationId = "corr",
+            outcome = "failed",
+            errorCode = "failed",
+            error
+        });
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Fact]
     public void ResponseDeserializationRejectsDuplicateProperties()
     {
         const string json = """{"correlationId":"corr","outcome":"failed","outcome":"succeeded"}""";
