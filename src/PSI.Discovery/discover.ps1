@@ -24,7 +24,7 @@ try {
                             }
                         }
                     )
-                    @{ name = $set.Name; parameters = $parameters }
+                    $sets += @{ name = $set.Name; parameters = $parameters }
                 }
             }
             $module = $null
