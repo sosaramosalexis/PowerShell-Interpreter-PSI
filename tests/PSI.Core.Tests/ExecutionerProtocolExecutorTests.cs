@@ -2004,4 +2004,73 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(second.Error);
     }
 
+
+    [Fact]
+    public async Task MultipleSequentialRequestsRemainIsolatedAfterMalformedResponse()
+    {
+        var nextId = 0;
+        var transport = new StubTransport((requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+
+            if (request.CorrelationId == "corr-malformed-recovery")
+                return Task.FromResult("{malformed response that must be rejected");
+
+            if (request.CorrelationId == "corr-valid-after-malformed-first")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "first-valid-after-malformed-output")));
+            }
+
+            if (request.CorrelationId == "corr-valid-after-malformed-second")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "second-valid-after-malformed-output")));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-malformed-recovery",
+                2 => "corr-valid-after-malformed-first",
+                3 => "corr-valid-after-malformed-second",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var malformed = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, malformed.Status);
+        Assert.Equal("invalid_executioner_response", malformed.ErrorCode);
+        Assert.Equal("Executioner returned an invalid response.", malformed.Error);
+        Assert.Null(malformed.Output);
+        Assert.DoesNotContain("malformed", malformed.Error ?? string.Empty);
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, first.Status);
+        Assert.Equal("first-valid-after-malformed-output", first.Output);
+        Assert.Null(first.ErrorCode);
+        Assert.Null(first.Error);
+
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("second-valid-after-malformed-output", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+    }
+
 }
