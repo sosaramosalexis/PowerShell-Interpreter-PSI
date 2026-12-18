@@ -51,11 +51,17 @@ public class ExecutionerProtocolExecutorTests
     }
 
     [Theory]
-    [InlineData(ExecutionerOutcome.AuthorizationDenied, ExecutionStatus.AuthorizationDenied)]
-    [InlineData(ExecutionerOutcome.SubmissionRejected, ExecutionStatus.SubmissionRejected)]
-    [InlineData(ExecutionerOutcome.Failed, ExecutionStatus.Failed)]
+    [InlineData(ExecutionerOutcome.AuthorizationDenied, ExecutionStatus.AuthorizationDenied,
+        "authorization_denied", "The operation is not authorized.")]
+    [InlineData(ExecutionerOutcome.SubmissionRejected, ExecutionStatus.SubmissionRejected,
+        "submission_already_used", "This operation instance has already been submitted.")]
+    [InlineData(ExecutionerOutcome.Failed, ExecutionStatus.Failed,
+        "execution_failed", "Execution failed.")]
     public async Task MapsNonSuccessOutcomesWithoutExposingRemoteDiagnostics(
-        ExecutionerOutcome outcome, ExecutionStatus expectedStatus)
+        ExecutionerOutcome outcome,
+        ExecutionStatus expectedStatus,
+        string expectedErrorCode,
+        string expectedError)
     {
         var transport = new StubTransport((_, _) => Task.FromResult(
             ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
@@ -67,9 +73,28 @@ public class ExecutionerProtocolExecutorTests
         var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
 
         Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(expectedErrorCode, result.ErrorCode);
+        Assert.Equal(expectedError, result.Error);
         Assert.Null(result.Output);
         Assert.DoesNotContain("Remote", result.Error ?? string.Empty);
         Assert.DoesNotContain("remote_internal_detail", result.ErrorCode ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task MapsSuccessfulResponseWithoutOutput()
+    {
+        var transport = new StubTransport((_, _) => Task.FromResult(
+            ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                "corr-test", ExecutionerOutcome.Succeeded))));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Succeeded, result.Status);
+        Assert.True(result.Succeeded);
+        Assert.Null(result.Output);
+        Assert.Null(result.ErrorCode);
+        Assert.Null(result.Error);
     }
 
     [Fact]
@@ -460,7 +485,11 @@ public class ExecutionerProtocolExecutorTests
     [InlineData("{}")]
     [InlineData("""{"correlationId":"corr-response","outcome":"unknown_state"}""")]
     [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","errorCode":"unexpected"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","error":"not allowed"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"authorization_denied","output":"not allowed","errorCode":"denied"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"submission_rejected","output":"not allowed","errorCode":"rejected"}""")]
     [InlineData("""{"correlationId":"corr-response","outcome":"failed","output":"not allowed","errorCode":"failed"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"failed","error":"missing required code"}""")]
     [InlineData("""{"correlationId":"corr-response","outcome":"failed"}""")]
     [InlineData("""{"correlationId":"corr-response","correlationId":"corr-response","outcome":"succeeded"}""")]
     [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","unexpected":"field"}""")]
