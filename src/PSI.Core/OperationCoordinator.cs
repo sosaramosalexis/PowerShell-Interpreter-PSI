@@ -24,15 +24,32 @@ public sealed class OperationCoordinator(IOperationAuthorizer authorizer, IOpera
         // Claim before authorization so concurrent or repeated submissions cannot pass the gate.
         // A denied, failed, or cancelled attempt consumes this operation instance by design.
         if (!_submittedOperations.TryAdd(operation, new object()))
-            return new(false, null, "This operation instance has already been submitted.");
+            return ExecutionResult.SubmissionRejected();
 
-        // Authorization exceptions propagate without invoking the executor.
+        // Authorization provider failures remain exceptional and never invoke the executor.
         var authorization = _authorizer.Authorize(operation, callerId);
         if (authorization?.Decision != AuthorizationDecision.Allowed)
-            return new(false, null, authorization?.Reason ?? "Authorization unavailable.");
+            return ExecutionResult.AuthorizationDenied();
 
         cancellationToken.ThrowIfCancellationRequested();
-        // Cancellation during execution is delegated to the executor through the same token.
-        return await _executor.ExecuteAsync(operation, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var result = await _executor.ExecuteAsync(operation, cancellationToken).ConfigureAwait(false);
+            // Do not pass adapter-supplied diagnostic text through this public boundary.
+            return result is null || !result.Succeeded
+                ? ExecutionResult.Failure(result?.ErrorCode ?? "execution_failed")
+                : ExecutionResult.Success(result.Output);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Preserve cooperative cancellation semantics and the caller's token.
+            throw;
+        }
+        catch (Exception)
+        {
+            // Exception messages and stack details may contain secrets or infrastructure data.
+            return ExecutionResult.Failure();
+        }
     }
 }
