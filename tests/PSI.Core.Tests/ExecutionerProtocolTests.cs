@@ -35,6 +35,89 @@ public class ExecutionerProtocolTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void EveryUnsupportedProtocolVersionUsesTheStableValidationCode(int version)
+    {
+        var result = ExecutionerProtocolValidator.Validate(
+            new ExecutionerRequestEnvelope(version, "corr-version", ValidOperation()));
+
+        Assert.False(result.IsValid);
+        Assert.Null(result.Operation);
+        Assert.Equal("UnsupportedProtocolVersion", Assert.Single(result.Issues).Code);
+    }
+
+    [Fact]
+    public void CurrentProtocolVersionIsAcceptedAtValidationAndSerializationBoundaries()
+    {
+        var request = new ExecutionerRequestEnvelope(
+            ExecutionerProtocolValidator.CurrentProtocolVersion,
+            "corr-version-current",
+            ValidOperation());
+
+        Assert.True(ExecutionerProtocolValidator.Validate(request).IsValid);
+
+        var json = ExecutionerProtocolJson.SerializeRequest(request);
+        var restored = ExecutionerProtocolJson.DeserializeRequest(json);
+
+        Assert.Equal(ExecutionerProtocolValidator.CurrentProtocolVersion, restored.ProtocolVersion);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void RequestSerializationRejectsEveryUnsupportedProtocolVersion(int version)
+    {
+        var request = new ExecutionerRequestEnvelope(version, "corr-version", ValidOperation());
+
+        Assert.Throws<ArgumentException>(() => ExecutionerProtocolJson.SerializeRequest(request));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(-1)]
+    [InlineData(-2147483648)]
+    [InlineData(2147483647)]
+    public void RequestDeserializationRejectsEveryUnsupportedProtocolVersion(int version)
+    {
+        var json = $"""{"protocolVersion":{{version}},"correlationId":"corr-version","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("\"1\"")]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("1.0")]
+    [InlineData("1e0")]
+    [InlineData("2147483648")]
+    public void RequestDeserializationRejectsMalformedProtocolVersionRepresentations(string versionJson)
+    {
+        var json = $"""{"protocolVersion":{{versionJson}},"correlationId":"corr-version","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("\"protocolVersion2\"")]
+    [InlineData("\"version\"")]
+    [InlineData("\"minimumProtocolVersion\"")]
+    public void RequestDeserializationRejectsUnrecognizedVersionSpecificFields(string propertyName)
+    {
+        var json = $"""{"protocolVersion":1,{{propertyName}}:2,"correlationId":"corr-version","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("bad\ncorrelation")]
