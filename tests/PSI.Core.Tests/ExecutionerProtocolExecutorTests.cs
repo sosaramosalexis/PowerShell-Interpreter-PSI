@@ -716,3 +716,99 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(third.Error);
     }
 }
+
+
+    [Fact]
+    public async Task ConcurrentTransportFailureDoesNotContaminateSuccessfulRequest()
+    {
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (request.CorrelationId == "corr-failing")
+            {
+                await Task.Delay(30);
+                throw new InvalidOperationException("Sensitive failing endpoint detail.");
+            }
+
+            if (request.CorrelationId == "corr-success")
+            {
+                await Task.Delay(5);
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded, Output: "independent-success"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-failing",
+                2 => "corr-success",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var failingTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var successfulTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var results = await Task.WhenAll(failingTask, successfulTask);
+
+        Assert.Equal(ExecutionStatus.Failed, results[0].Status);
+        Assert.Equal("execution_failed", results[0].ErrorCode);
+        Assert.Equal("Execution failed.", results[0].Error);
+        Assert.Null(results[0].Output);
+        Assert.DoesNotContain("Sensitive", results[0].Error ?? string.Empty);
+
+        Assert.Equal(ExecutionStatus.Succeeded, results[1].Status);
+        Assert.Equal("independent-success", results[1].Output);
+        Assert.Null(results[1].ErrorCode);
+        Assert.Null(results[1].Error);
+    }
+
+    [Fact]
+    public async Task SuccessfulRequestRecoversAfterPreviousTransportFailure()
+    {
+        var transport = new StubTransport((requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (request.CorrelationId == "corr-first-failure")
+            {
+                return Task.FromException<string>(
+                    new InvalidOperationException("Previous request transport secret."));
+            }
+
+            if (request.CorrelationId == "corr-second-success")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId, ExecutionerOutcome.Succeeded, Output: "recovered-output")));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-first-failure",
+                2 => "corr-second-success",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, first.Status);
+        Assert.Equal("execution_failed", first.ErrorCode);
+        Assert.Equal("Execution failed.", first.Error);
+        Assert.Null(first.Output);
+        Assert.DoesNotContain("Previous request", first.Error ?? string.Empty);
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("recovered-output", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+    }
