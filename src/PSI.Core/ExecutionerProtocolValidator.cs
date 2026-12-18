@@ -7,6 +7,8 @@ public static class ExecutionerProtocolValidator
 {
     public const int CurrentProtocolVersion = 1;
     public const int MaximumCorrelationIdLength = 128;
+    public const int MaximumOperationNameLength = 256;
+    public const int MaximumArgumentCount = 128;
 
     public static OperationValidationResult Validate(ExecutionerRequestEnvelope? request)
     {
@@ -26,17 +28,30 @@ public static class ExecutionerProtocolValidator
         if (request.Operation is null)
             return Invalid("OperationRequired", "A structured operation is required.");
 
-        if (string.IsNullOrWhiteSpace(request.Operation.CommandName))
-            return Invalid("CommandNameRequired", "A command name is required.");
+        if (!HasValidName(request.Operation.CommandName))
+            return Invalid("CommandNameInvalid",
+                "A command name of at most 256 non-whitespace characters is required.");
 
-        if (string.IsNullOrWhiteSpace(request.Operation.ParameterSetName))
-            return Invalid("ParameterSetRequired", "A parameter set name is required.");
+        if (request.Operation.ModuleName is not null &&
+            !HasValidName(request.Operation.ModuleName))
+            return Invalid("ModuleNameInvalid",
+                "A module name must be non-empty when provided and at most 256 characters.");
+
+        if (!HasValidName(request.Operation.ParameterSetName))
+            return Invalid("ParameterSetInvalid",
+                "A parameter set name of at most 256 non-whitespace characters is required.");
 
         if (request.Operation.Arguments is null)
             return Invalid("ArgumentsRequired", "Operation arguments must be provided.");
 
-        if (request.Operation.Arguments.Keys.Any(string.IsNullOrWhiteSpace))
-            return Invalid("InvalidArgumentName", "Argument names must not be empty.");
+        if (request.Operation.Arguments.Count > MaximumArgumentCount)
+            return Invalid("TooManyArguments",
+                $"At most {MaximumArgumentCount} operation arguments are allowed.");
+
+        if (request.Operation.Arguments.Keys.Any(key =>
+                string.IsNullOrWhiteSpace(key) || key.Length > MaximumOperationNameLength))
+            return Invalid("InvalidArgumentName",
+                "Argument names must contain 1 to 256 non-whitespace characters.");
 
         return new OperationValidationResult(
             true,
@@ -47,6 +62,11 @@ public static class ExecutionerProtocolValidator
                 request.Operation.Arguments),
             []);
     }
+
+    private static bool HasValidName(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        value.Length <= MaximumOperationNameLength &&
+        !value.Any(char.IsControl);
 
     private static OperationValidationResult Invalid(string code, string message) =>
         new(false, null, [new ValidationIssue(code, message)]);
