@@ -1247,4 +1247,70 @@ public class ExecutionerProtocolExecutorTests
     }
 
 
+
+    [Fact]
+    public async Task ConcurrentCorrelationFailureDoesNotContaminateIndependentAuthorizationDenial()
+    {
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseInvalidCorrelationResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-invalid-caller")
+            {
+                await releaseInvalidCorrelationResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return """{"protocolVersion":1,"correlationId":" ","outcome":"succeeded","output":"must-not-be-accepted"}""";
+            }
+
+            if (request.CorrelationId == "corr-denied-peer")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.AuthorizationDenied,
+                    ErrorCode: "remote_denial", Error: "Sensitive remote authorization detail."));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-invalid-caller",
+                2 => "corr-denied-peer",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var invalidTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var deniedTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var denied = await deniedTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(invalidTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.AuthorizationDenied, denied.Status);
+        Assert.Equal("authorization_denied", denied.ErrorCode);
+        Assert.Null(denied.Output);
+        Assert.DoesNotContain("Sensitive", denied.Error ?? string.Empty);
+        Assert.DoesNotContain("remote", denied.Error ?? string.Empty);
+
+        releaseInvalidCorrelationResponse.TrySetResult();
+        var invalid = await invalidTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, invalid.Status);
+        Assert.Equal("invalid_executioner_response", invalid.ErrorCode);
+        Assert.Equal("Execution failed.", invalid.Error);
+        Assert.Null(invalid.Output);
+    }
+
 }
