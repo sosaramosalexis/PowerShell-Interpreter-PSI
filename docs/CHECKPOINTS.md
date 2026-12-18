@@ -76,4 +76,8 @@ Bound protocol-controlled semantic fields independently of the overall JSON payl
 
 
 ## 24 — Canonical argument-name handling
-Ensure argument names obey the same printable-name constraints as other operation identifiers and reject case-insensitive collisions before constructing the immutable operation snapshot. Apply consistent rejection to direct model construction, request validation, JSON deserialization, and serialization. Add regression tests for control characters, whitespace-only names, and case variants that would otherwise collide in the case-insensitive argument dictionary. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
+Ensure argument names obey the same printable-name constraints as other operation identifiers and reject case-insensitive collisions before constructing the immutable operation snapshot. Apply consistent rejection to direct model construction, request validation, JSON deserialization, and serialization. Add regression tests for control characters, whitespace-only names, and case variants that would otherwise collide in the case-insensitive argument dictionary. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 25 — Stable response error-code invariants
+Require every non-success Executioner response to carry a bounded, non-empty stable error code using a conservative machine-readable character set. Keep success responses free of error metadata, validate the same rules for inbound and outbound responses, and add boundary and malformed-code regression tests. This makes error handling predictable for clients without exposing diagnostics. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
