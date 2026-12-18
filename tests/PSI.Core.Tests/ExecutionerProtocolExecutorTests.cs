@@ -1313,4 +1313,72 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(invalid.Output);
     }
 
+
+    [Fact]
+    public async Task ConcurrentDistinctOutcomesRemainIsolatedWhenResponsesCompleteInReverseOrder()
+    {
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSuccessResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-delayed-success")
+            {
+                await releaseSuccessResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "success-owned-output"));
+            }
+
+            if (request.CorrelationId == "corr-first-denial")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.AuthorizationDenied,
+                    ErrorCode: "remote_denial", Error: "Sensitive remote denial detail."));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-delayed-success",
+                2 => "corr-first-denial",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var successTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var deniedTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var denied = await deniedTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(successTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.AuthorizationDenied, denied.Status);
+        Assert.Equal("authorization_denied", denied.ErrorCode);
+        Assert.Null(denied.Output);
+        Assert.DoesNotContain("Sensitive", denied.Error ?? string.Empty);
+        Assert.DoesNotContain("remote", denied.Error ?? string.Empty);
+
+        releaseSuccessResponse.TrySetResult();
+        var success = await successTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, success.Status);
+        Assert.Equal("success-owned-output", success.Output);
+        Assert.Null(success.ErrorCode);
+        Assert.Null(success.Error);
+    }
+
 }
