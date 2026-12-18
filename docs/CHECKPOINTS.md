@@ -69,5 +69,6 @@ Introduce an `IOperationExecutor` adapter that converts an immutable validated o
 ## 21 — Duplicate-property rejection in protocol JSON
 Reject duplicate JSON member names at every nesting depth before request or response deserialization. This prevents ambiguous payload interpretation across parsers and transports, including duplicates inside typed operation arguments. Add request and response regression tests. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
 
-\n## 22 — Executioner protocol resource bounds
+
+## 22 — Executioner protocol resource bounds
 Bound request and response JSON payloads to 1 MiB measured in UTF-8 bytes and limit JSON nesting depth to 32 for both inbound parsing and outbound serialization. Reject oversized payloads before parsing and enforce the same limits when writing protocol messages. Add regression tests for oversized requests/responses, excessive nesting, and oversized serialized output. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
