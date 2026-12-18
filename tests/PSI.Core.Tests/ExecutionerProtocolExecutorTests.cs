@@ -981,4 +981,67 @@ public class ExecutionerProtocolExecutorTests
         Assert.DoesNotContain("endpoint detail", failed.Error ?? string.Empty);
     }
 
+    [Fact]
+    public async Task ConcurrentMalformedResponseDoesNotContaminateIndependentSuccessfulRequest()
+    {
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseMalformedResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-malformed-response")
+            {
+                await releaseMalformedResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return "{malformed independent response";
+            }
+
+            if (request.CorrelationId == "corr-valid-response")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded, Output: "isolated-success-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-malformed-response",
+                2 => "corr-valid-response",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var malformedTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var successfulTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        releaseMalformedResponse.TrySetResult();
+
+        var results = await Task.WhenAll(malformedTask, successfulTask)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, results[0].Status);
+        Assert.Equal("invalid_executioner_response", results[0].ErrorCode);
+        Assert.Equal("Execution failed.", results[0].Error);
+        Assert.Null(results[0].Output);
+        Assert.DoesNotContain("malformed", results[0].Error ?? string.Empty);
+
+        Assert.Equal(ExecutionStatus.Succeeded, results[1].Status);
+        Assert.Equal("isolated-success-output", results[1].Output);
+        Assert.Null(results[1].ErrorCode);
+        Assert.Null(results[1].Error);
+    }
+
 }
