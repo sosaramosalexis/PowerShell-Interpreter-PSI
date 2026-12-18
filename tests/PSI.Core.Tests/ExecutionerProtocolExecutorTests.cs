@@ -1180,4 +1180,71 @@ public class ExecutionerProtocolExecutorTests
         Assert.DoesNotContain("must-not-be-accepted", missing.Output ?? string.Empty);
     }
 
+    [Fact]
+    public async Task ConcurrentInvalidCorrelationFailsOnlyItsOwnRequestWhenResponsesCompleteOutOfOrder()
+    {
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseInvalidCorrelationResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-invalid-caller")
+            {
+                await releaseInvalidCorrelationResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                // An empty correlation identifier is invalid and must never be accepted as a response.
+                return """{"protocolVersion":1,"correlationId":"","outcome":"succeeded","output":"must-not-be-accepted"}""";
+            }
+
+            if (request.CorrelationId == "corr-valid-peer")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "peer-owned-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-invalid-caller",
+                2 => "corr-valid-peer",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var invalidTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var peerTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var peer = await peerTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(invalidTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.Succeeded, peer.Status);
+        Assert.Equal("peer-owned-output", peer.Output);
+        Assert.Null(peer.ErrorCode);
+        Assert.Null(peer.Error);
+
+        releaseInvalidCorrelationResponse.TrySetResult();
+        var invalid = await invalidTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, invalid.Status);
+        Assert.Equal("invalid_executioner_response", invalid.ErrorCode);
+        Assert.Equal("Execution failed.", invalid.Error);
+        Assert.Null(invalid.Output);
+        Assert.DoesNotContain("must-not-be-accepted", invalid.Output ?? string.Empty);
+    }
+
+
 }
