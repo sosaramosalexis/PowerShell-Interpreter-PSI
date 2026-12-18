@@ -277,14 +277,14 @@ public class ExecutionerProtocolTests
     [Fact]
     public void RequestDeserializationRejectsPayloadLargerThanOneMiB()
     {
-        var json = """{"padding":"""" + new string('x', ExecutionerProtocolJson.MaximumPayloadBytes) + """"}";
+        var json = "{\"padding\":\"" + new string('x', ExecutionerProtocolJson.MaximumPayloadBytes) + "\"}";
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
 
     [Fact]
     public void ResponseDeserializationRejectsPayloadLargerThanOneMiB()
     {
-        var json = """{"padding":"""" + new string('x', ExecutionerProtocolJson.MaximumPayloadBytes) + """"}";
+        var json = "{\"padding\":\"" + new string('x', ExecutionerProtocolJson.MaximumPayloadBytes) + "\"}";
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
     }
 
@@ -293,7 +293,7 @@ public class ExecutionerProtocolTests
     {
         var nested = new string('[', ExecutionerProtocolJson.MaximumJsonDepth + 1) +
             "0" + new string(']', ExecutionerProtocolJson.MaximumJsonDepth + 1);
-        var json = """{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{"nested":""" +
+        var json = "{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{\"nested\":" +
             nested + "}}}";
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
