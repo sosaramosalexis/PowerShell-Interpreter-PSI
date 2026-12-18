@@ -45,8 +45,7 @@ public static class ExecutionerProtocolJson
             RequireProperties(root.GetProperty("operation"),
                 "commandName", "parameterSetName", "arguments");
 
-        var request = JsonSerializer.Deserialize<ExecutionerRequestEnvelope>(json, Options)
-            ?? throw new JsonException("Executioner request cannot be null.");
+        var request = DeserializeProtocol<ExecutionerRequestEnvelope>(json);
 
         var validation = ExecutionerProtocolValidator.Validate(request);
         if (!validation.IsValid)
@@ -72,10 +71,24 @@ public static class ExecutionerProtocolJson
         RejectDuplicateProperties(document.RootElement);
         RequireProperties(document.RootElement, "correlationId", "outcome");
 
-        var response = JsonSerializer.Deserialize<ExecutionerResponseEnvelope>(json, Options)
-            ?? throw new JsonException("Executioner response cannot be null.");
+        var response = DeserializeProtocol<ExecutionerResponseEnvelope>(json);
         ValidateResponse(response);
         return response;
+    }
+
+    private static T DeserializeProtocol<T>(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, Options)
+                ?? throw new JsonException("Protocol payload cannot be null.");
+        }
+        catch (ArgumentException exception)
+        {
+            // Model constructors may reject invalid JSON field values before the
+            // protocol validator runs. Normalize those failures at the wire boundary.
+            throw new JsonException("Protocol payload contains invalid field values.", exception);
+        }
     }
 
     private static void EnsurePayloadWithinLimit(string json)
