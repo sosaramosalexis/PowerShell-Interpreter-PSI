@@ -14,9 +14,9 @@ Extract parameter sets, aliases, types and mandatory flags. **Completed.**
 Persist validated catalogs, search by command name/module/type, inspect parameter sets, and refresh without replacing a last-known-good catalog after incomplete discovery. **Completed.**
 
 ## 5 — Structured request validation
-Accept structured command requests, resolve commands and parameter sets, normalize aliases, and validate required parameters and known value types without executing PowerShell. **In progress.**
+Accept structured command requests, resolve commands and parameter sets, normalize aliases, and validate required parameters and known value types without executing PowerShell. **Completed; CI passed.**
 
 ## 6 — Execution boundary and release readiness
-Define a non-executing handoff contract for a separate Executioner, strengthen security and compatibility tests, document installation and operations, and prepare versioned releases. No tenant connection or privileged command execution is included in this stage.
+Define a non-executing handoff contract for a separate Executioner, with deny-by-default authorization and unit tests. **Implemented; CI pending.** See EXECUTION-BOUNDARY.md. Next: test orchestration with fake executors before implementing execution. No tenant connection or privileged command execution is included in this stage.
 
 Execution, authentication, authorization and optional AI remain separate responsibilities. Discoverability and successful validation do not imply authorization or permission to execute.
