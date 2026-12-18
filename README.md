@@ -6,6 +6,8 @@ PSI is intended to sit between a user-facing interface or automation client and 
 
 PSI is not tied to a particular application, tenant, identity provider, execution service, or user interface.
 
+> **Product mission:** PSI is a focused administrative task interpreter for OpenCode—not a universal PowerShell command dictionary. Read the authoritative [Product Mission and Scope](docs/PRODUCT-MISSION.md) before planning implementation or checkpoints. Repository working rules are in [AGENTS.md](AGENTS.md).
+
 ## Public project status dashboard
 
 PSI has a public, read-only project dashboard that brings development progress and cross-platform CI results into one view:
