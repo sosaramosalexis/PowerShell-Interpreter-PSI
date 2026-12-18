@@ -420,7 +420,7 @@ public class ExecutionerProtocolExecutorTests
     [InlineData("""{"correlationId":"corr-response","outcome":"failed"}""")]
     [InlineData("""{"correlationId":"corr-response","correlationId":"corr-response","outcome":"succeeded"}""")]
     [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","unexpected":"field"}""")]
-    [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","output":"bad\\u001b[31mtext"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","output":"bad\u001b[31mtext"}""")]
     public async Task InvalidInboundResponseNeverBecomesExecutionResult(string responseJson)
     {
         var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
@@ -469,7 +469,7 @@ public class ExecutionerProtocolExecutorTests
     [Fact]
     public async Task ValidInboundResponsePreservesNormalMultilineOutput()
     {
-        const string output = "Name  Status\\r\\nSpooler Running\\n";
+        const string output = "Name  Status\r\nSpooler Running\n";
         var responseJson = ExecutionerProtocolJson.SerializeResponse(
             new ExecutionerResponseEnvelope("corr-response", ExecutionerOutcome.Succeeded, Output: output));
         var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
