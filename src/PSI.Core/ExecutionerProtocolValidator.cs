@@ -52,10 +52,14 @@ public static class ExecutionerProtocolValidator
             return Invalid("TooManyArguments",
                 $"At most {MaximumArgumentCount} operation arguments are allowed.");
 
-        if (request.Operation.Arguments.Keys.Any(key =>
-                string.IsNullOrWhiteSpace(key) || key.Length > MaximumOperationNameLength))
+        if (request.Operation.Arguments.Keys.Any(key => !HasValidName(key)))
             return Invalid("InvalidArgumentName",
-                "Argument names must contain 1 to 256 non-whitespace characters.");
+                "Argument names must contain 1 to 256 printable characters.");
+
+        var argumentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (request.Operation.Arguments.Keys.Any(key => !argumentNames.Add(key)))
+            return Invalid("DuplicateArgumentName",
+                "Argument names must be unique without regard to letter casing.");
 
         return new OperationValidationResult(
             true,
