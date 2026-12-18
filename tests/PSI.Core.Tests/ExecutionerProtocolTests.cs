@@ -332,6 +332,56 @@ public class ExecutionerProtocolTests
     }
 
     [Fact]
+    public void NonSuccessResponseRequiresErrorCodeWhenSerializing()
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr", ExecutionerOutcome.Failed, Error: "Operation failed.");
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
+    }
+
+    [Fact]
+    public void NonSuccessResponseRequiresErrorCodeWhenDeserializing()
+    {
+        const string json = """{"correlationId":"corr","outcome":"failed","error":"Operation failed."}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Theory]
+    [InlineData("error code")]
+    [InlineData("error/code")]
+    [InlineData("error:code")]
+    [InlineData("bad\\ncode")]
+    [InlineData("código")]
+    public void ResponseRejectsErrorCodesOutsideMachineReadableCharacterSet(string errorCode)
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr", ExecutionerOutcome.Failed, ErrorCode: errorCode);
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
+    }
+
+    [Fact]
+    public void ResponseAcceptsMaximumLengthMachineReadableErrorCode()
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr", ExecutionerOutcome.Failed,
+            ErrorCode: new string('a', ExecutionerProtocolJson.MaximumErrorCodeLength));
+
+        var json = ExecutionerProtocolJson.SerializeResponse(response);
+        Assert.Equal(response, ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Fact]
+    public void ResponseDeserializationRejectsInvalidMachineReadableErrorCode()
+    {
+        const string json = """{"correlationId":"corr","outcome":"failed","errorCode":"bad/code"}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Fact]
     public void ResponseDeserializationRejectsDuplicateProperties()
     {
         const string json = """{"correlationId":"corr","outcome":"failed","outcome":"succeeded"}""";
