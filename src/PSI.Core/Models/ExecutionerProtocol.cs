@@ -25,7 +25,9 @@ public sealed class ExecutionerOperation
         CommandName = commandName;
         ModuleName = moduleName;
         ParameterSetName = parameterSetName;
-        var copy = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        // Preserve original keys so the protocol validator can reject case-insensitive
+        // collisions with a stable validation error instead of failing during copying.
+        var copy = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var argument in arguments)
             copy.Add(argument.Key, argument.Value.Clone());
         Arguments = new ReadOnlyDictionary<string, JsonElement>(copy);
