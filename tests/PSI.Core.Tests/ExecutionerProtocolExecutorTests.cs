@@ -2073,4 +2073,81 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(second.Error);
     }
 
+
+
+    [Fact]
+    public async Task MultipleSequentialRequestsRemainIsolatedAfterMismatchedCorrelationResponse()
+    {
+        var nextId = 0;
+        var transport = new StubTransport((requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+
+            if (request.CorrelationId == "corr-mismatched-recovery")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        "corr-unrelated-response",
+                        ExecutionerOutcome.Succeeded,
+                        Output: "must-not-be-returned-from-mismatched-response")));
+            }
+
+            if (request.CorrelationId == "corr-valid-after-mismatch-first")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "first-valid-after-mismatch-output")));
+            }
+
+            if (request.CorrelationId == "corr-valid-after-mismatch-second")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "second-valid-after-mismatch-output")));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-mismatched-recovery",
+                2 => "corr-valid-after-mismatch-first",
+                3 => "corr-valid-after-mismatch-second",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var mismatched = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, mismatched.Status);
+        Assert.Equal("correlation_mismatch", mismatched.ErrorCode);
+        Assert.Equal("Execution failed.", mismatched.Error);
+        Assert.Null(mismatched.Output);
+        Assert.DoesNotContain("unrelated", mismatched.Error ?? string.Empty);
+        Assert.DoesNotContain("must-not-be-returned", mismatched.Output ?? string.Empty);
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, first.Status);
+        Assert.Equal("first-valid-after-mismatch-output", first.Output);
+        Assert.Null(first.ErrorCode);
+        Assert.Null(first.Error);
+
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("second-valid-after-mismatch-output", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+    }
+
 }
