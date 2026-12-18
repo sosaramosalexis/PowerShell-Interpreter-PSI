@@ -1768,4 +1768,70 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(success.Error);
     }
 
+
+    [Fact]
+    public async Task LateSuccessfulTransportResponseAfterCallerCancellationIsDiscardedWithoutAffectingPeer()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLateResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-cancelled-late-response")
+            {
+                // Deliberately ignore the transport token to simulate a late successful completion.
+                await releaseLateResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "must-not-be-returned-after-cancellation"));
+            }
+
+            if (request.CorrelationId == "corr-independent-peer")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "peer-owned-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancelled-late-response",
+                2 => "corr-independent-peer",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        var peerTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var peer = await peerTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(cancelledTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.Succeeded, peer.Status);
+        Assert.Equal("peer-owned-output", peer.Output);
+        Assert.Null(peer.ErrorCode);
+        Assert.Null(peer.Error);
+
+        cancellation.Cancel();
+        releaseLateResponse.TrySetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+    }
+
 }
