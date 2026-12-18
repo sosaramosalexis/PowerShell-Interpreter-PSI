@@ -33,4 +33,7 @@ No live PowerShell executor or tenant connection is enabled by this checkpoint.
 Add an in-memory allow-list matching caller identity, command, module and parameter set. Empty policies deny all. This policy does not constrain argument values and is not a production authorization system. **Completed; CI passed.**
 
 ## 10 — Argument restrictions
-Wrap an authorization policy with an exact scalar JSON argument allow-list. Missing, extra, complex or different values are denied. Comparison uses raw JSON representation, so equivalent differently encoded values may be denied. No live execution is enabled. **Implemented; CI pending.**
+Wrap an authorization policy with an exact scalar JSON argument allow-list. Missing, extra, complex or different values are denied. Comparison uses raw JSON representation, so equivalent differently encoded values may be denied. No live execution is enabled. **Completed; CI passed.**
+
+## 11 — Data-only scalar binding plan
+Prepare immutable parameter values for a future adapter without constructing scripts or invoking PowerShell. Supports strings, booleans, null and signed 64-bit integers; rejects other values. **Implemented; CI pending.**
