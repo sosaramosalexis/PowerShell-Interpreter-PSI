@@ -214,7 +214,7 @@ public class ExecutionerProtocolTests
     {
         Assert.Throws<JsonException>(() =>
         {
-            if (json.Contains("\\"outcome\\""))
+            if (json.Contains("outcome"))
                 ExecutionerProtocolJson.DeserializeResponse(json);
             else
                 ExecutionerProtocolJson.DeserializeRequest(json);
