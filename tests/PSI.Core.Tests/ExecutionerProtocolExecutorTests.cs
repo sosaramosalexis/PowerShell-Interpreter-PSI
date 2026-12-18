@@ -110,6 +110,67 @@ public class ExecutionerProtocolExecutorTests
     }
 
     [Fact]
+    public async Task AsynchronousTransportFailureIsNormalizedWithoutDiagnostics()
+    {
+        var transport = new StubTransport((_, _) =>
+            Task.FromException<string>(new InvalidOperationException("Async secret endpoint detail.")));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("execution_failed", result.ErrorCode);
+        Assert.Equal("Execution failed.", result.Error);
+        Assert.DoesNotContain("Async secret", result.Error ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task UnrelatedTransportCancellationIsNormalizedAsFailure()
+    {
+        var transport = new StubTransport((_, _) =>
+            Task.FromException<string>(new OperationCanceledException("Transport-local cancellation detail.")));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("execution_failed", result.ErrorCode);
+        Assert.DoesNotContain("Transport-local", result.Error ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task CallerCancellationWinsWhenTransportReturnsSuccessfulResponse()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var response = ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+            "corr-test", ExecutionerOutcome.Succeeded, Output: "must-not-be-returned"));
+        var transport = new StubTransport((_, _) =>
+        {
+            cancellation.Cancel();
+            return Task.FromResult(response);
+        });
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            executor.ExecuteAsync(Operation(), cancellation.Token));
+    }
+
+    [Fact]
+    public async Task CallerCancellationWinsWhenTransportFaultsAtSameTime()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var transport = new StubTransport((_, _) =>
+        {
+            cancellation.Cancel();
+            return Task.FromException<string>(new InvalidOperationException("Concurrent transport failure detail."));
+        });
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            executor.ExecuteAsync(Operation(), cancellation.Token));
+    }
+
+    [Fact]
     public async Task CancellationIsForwardedAndPropagated()
     {
         using var cancellation = new CancellationTokenSource();
