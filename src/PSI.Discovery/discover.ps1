@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+# Discovery communicates with PSI through machine-readable JSON only.
+if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }
 Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop
 Import-Module Microsoft.PowerShell.Management -ErrorAction Stop
 $PSModuleAutoLoadingPreference = 'None'
@@ -57,4 +59,4 @@ $catalog = @{
     capabilities = @($commands.ToArray())
     warnings = @($warnings.ToArray())
 }
-$catalog | ConvertTo-Json -Depth 20 -Compress
+[Console]::Out.WriteLine(($catalog | ConvertTo-Json -Depth 20 -Compress))
