@@ -1518,4 +1518,92 @@ public class ExecutionerProtocolExecutorTests
         Assert.DoesNotContain("Sensitive", denial.Error ?? string.Empty);
     }
 
+
+    [Fact]
+    public async Task ConcurrentMixedOutcomesRemainIsolatedAcrossThreeReverseOrderedResponses()
+    {
+        var allRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDenialResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSuccessResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 3)
+                allRequestsEntered.TrySetResult();
+
+            await allRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-reverse-success")
+            {
+                await releaseSuccessResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "success-owned-output"));
+            }
+
+            if (request.CorrelationId == "corr-reverse-denial")
+            {
+                await releaseDenialResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.AuthorizationDenied,
+                    ErrorCode: "remote_denial", Error: "Sensitive remote denial detail."));
+            }
+
+            if (request.CorrelationId == "corr-reverse-failure")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Failed,
+                    ErrorCode: "remote_failure", Error: "Sensitive remote failure detail."));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-reverse-success",
+                2 => "corr-reverse-denial",
+                3 => "corr-reverse-failure",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var successTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var denialTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var failureTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await allRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var failure = await failureTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(denialTask.IsCompleted);
+        Assert.False(successTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.Failed, failure.Status);
+        Assert.Equal("execution_failed", failure.ErrorCode);
+        Assert.Equal("Execution failed.", failure.Error);
+        Assert.Null(failure.Output);
+        Assert.DoesNotContain("Sensitive", failure.Error ?? string.Empty);
+
+        releaseDenialResponse.TrySetResult();
+        var denial = await denialTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(successTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.AuthorizationDenied, denial.Status);
+        Assert.Equal("authorization_denied", denial.ErrorCode);
+        Assert.Null(denial.Output);
+        Assert.DoesNotContain("Sensitive", denial.Error ?? string.Empty);
+
+        releaseSuccessResponse.TrySetResult();
+        var success = await successTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ExecutionStatus.Succeeded, success.Status);
+        Assert.Equal("success-owned-output", success.Output);
+        Assert.Null(success.ErrorCode);
+        Assert.Null(success.Error);
+    }
+
 }
