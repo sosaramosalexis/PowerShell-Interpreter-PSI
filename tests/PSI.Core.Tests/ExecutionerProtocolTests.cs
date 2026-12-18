@@ -518,7 +518,6 @@ public class ExecutionerProtocolTests
         Assert.Equal(response, ExecutionerProtocolJson.DeserializeResponse(json));
     }
 
-}
 
     [Theory]
     [InlineData(" corr")]
@@ -565,3 +564,5 @@ public class ExecutionerProtocolTests
 
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
     }
+
+}
