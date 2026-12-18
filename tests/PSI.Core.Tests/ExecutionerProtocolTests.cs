@@ -235,7 +235,7 @@ public class ExecutionerProtocolTests
             Error: outcome == ExecutionerOutcome.Succeeded ? null : "Safe error.");
 
         var json = ExecutionerProtocolJson.SerializeResponse(response);
-        Assert.Contains($"\"outcome\": \"{wireName}\"", json);
+        Assert.Contains($"\"outcome\":\"{wireName}\"", json);
         Assert.Equal(outcome, ExecutionerProtocolJson.DeserializeResponse(json).Outcome);
     }
 
