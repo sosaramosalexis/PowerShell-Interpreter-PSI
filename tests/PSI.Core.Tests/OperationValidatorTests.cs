@@ -27,6 +27,8 @@ public class OperationValidatorTests
                 ])
             ], "PowerShell", DateTimeOffset.UnixEpoch),
             new Capability("Set-Thing", "Function", new ModuleInfo("Example.Module", "1.0"),
+                [new ParameterSet("__AllParameterSets", [])], "PowerShell", DateTimeOffset.UnixEpoch),
+            new Capability("Get-Thing", "Function", new ModuleInfo("Other.Module", "2.0"),
                 [new ParameterSet("__AllParameterSets", [])], "PowerShell", DateTimeOffset.UnixEpoch)
         ],
         []);
