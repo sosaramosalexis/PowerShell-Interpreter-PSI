@@ -2052,7 +2052,7 @@ public class ExecutionerProtocolExecutorTests
 
         Assert.Equal(ExecutionStatus.Failed, malformed.Status);
         Assert.Equal("invalid_executioner_response", malformed.ErrorCode);
-        Assert.Equal("Executioner returned an invalid response.", malformed.Error);
+        Assert.Equal("Execution failed.", malformed.Error);
         Assert.Null(malformed.Output);
         Assert.DoesNotContain("malformed", malformed.Error ?? string.Empty);
 
