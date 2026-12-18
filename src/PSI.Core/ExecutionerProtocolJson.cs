@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PSI.Core.Models;
@@ -11,6 +12,9 @@ namespace PSI.Core;
 /// </summary>
 public static class ExecutionerProtocolJson
 {
+    public const int MaximumPayloadBytes = 1_048_576;
+    public const int MaximumJsonDepth = 32;
+
     private static readonly JsonSerializerOptions Options = CreateOptions();
 
     public static string SerializeRequest(ExecutionerRequestEnvelope request)
@@ -20,13 +24,16 @@ public static class ExecutionerProtocolJson
         if (!validation.IsValid)
             throw new ArgumentException(validation.Issues[0].Message, nameof(request));
 
-        return JsonSerializer.Serialize(request, Options);
+        var json = JsonSerializer.Serialize(request, Options);
+        EnsurePayloadWithinLimit(json);
+        return json;
     }
 
     public static ExecutionerRequestEnvelope DeserializeRequest(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        using var document = JsonDocument.Parse(json);
+        EnsurePayloadWithinLimit(json);
+        using var document = JsonDocument.Parse(json, CreateDocumentOptions());
         var root = document.RootElement;
         RejectDuplicateProperties(root);
         RequireProperties(root, "protocolVersion", "correlationId", "operation");
@@ -48,13 +55,16 @@ public static class ExecutionerProtocolJson
     {
         ArgumentNullException.ThrowIfNull(response);
         ValidateResponse(response);
-        return JsonSerializer.Serialize(response, Options);
+        var json = JsonSerializer.Serialize(response, Options);
+        EnsurePayloadWithinLimit(json);
+        return json;
     }
 
     public static ExecutionerResponseEnvelope DeserializeResponse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        using var document = JsonDocument.Parse(json);
+        EnsurePayloadWithinLimit(json);
+        using var document = JsonDocument.Parse(json, CreateDocumentOptions());
         RejectDuplicateProperties(document.RootElement);
         RequireProperties(document.RootElement, "correlationId", "outcome");
 
@@ -63,6 +73,17 @@ public static class ExecutionerProtocolJson
         ValidateResponse(response);
         return response;
     }
+
+    private static void EnsurePayloadWithinLimit(string json)
+    {
+        if (Encoding.UTF8.GetByteCount(json) > MaximumPayloadBytes)
+            throw new JsonException($"Protocol payload exceeds the {MaximumPayloadBytes}-byte limit.");
+    }
+
+    private static JsonDocumentOptions CreateDocumentOptions() => new()
+    {
+        MaxDepth = MaximumJsonDepth
+    };
 
     // JSON permits duplicate member names, but consumers can interpret them
     // differently. Reject them at every depth before deserialization so the
@@ -127,7 +148,8 @@ public static class ExecutionerProtocolJson
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = false,
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            WriteIndented = false
+            WriteIndented = false,
+            MaxDepth = MaximumJsonDepth
         };
         options.Converters.Add(
             new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false));
