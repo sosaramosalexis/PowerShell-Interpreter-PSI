@@ -1,16 +1,9 @@
-# Checkpoint 6: Execution boundary
+# Execution boundary
 
 PSI separates discovery, validation, authorization and execution.
 
-1. Discover capabilities from the local PowerShell runtime.
-2. Validate a structured request against the catalog.
-3. Evaluate the caller and applicable policy using IOperationAuthorizer.
-4. Only after an explicit allow decision may a future orchestrator invoke an executor.
+OperationCoordinator accepts a validated operation, caller ID, and cancellation token. It checks cancellation, requests authorization, and invokes the injected executor only after an explicit allow decision. Denials return a failed result; authorization exceptions propagate without execution. Cancellation is checked again before invoking the executor.
 
-## Current scope
+DenyAllAuthorizer is the default policy. No PowerShell execution adapter or CLI execution command is implemented. The coordinator expects a trusted caller to validate requests first; the caller ID must eventually come from authenticated identity, not untrusted request text. Production policy, immutable operation snapshots and safe parameter binding remain future work.
 
-DenyAllAuthorizer denies every operation, including validated ones. IOperationExecutor is a contract only: there is no execution adapter or CLI execution command. The interfaces alone do not enforce ordering; the future orchestrator must enforce it and be tested for fail-closed behavior.
-
-## Next implementation
-
-Add an orchestrator with an injected authorizer and executor. Test denial, authorization errors, cancellation and successful authorization using a fake executor before introducing any PowerShell execution adapter. Do not construct scripts by concatenating user input.
+Tests use fake executors to cover allow, deny, authorization errors and cancellation. Never construct scripts by concatenating user input.
