@@ -63,9 +63,16 @@ public sealed class ExecutionerProtocolExecutor : IOperationExecutor
         }
         catch (Exception)
         {
+            // If the caller cancelled while the transport was failing, cancellation wins.
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Transport exceptions may contain endpoint details or sensitive diagnostics.
             return ExecutionResult.Failure();
         }
+
+        // A transport may complete successfully after caller cancellation raced with it.
+        // Do not turn that late response into an execution result.
+        cancellationToken.ThrowIfCancellationRequested();
 
         ExecutionerResponseEnvelope response;
         try
