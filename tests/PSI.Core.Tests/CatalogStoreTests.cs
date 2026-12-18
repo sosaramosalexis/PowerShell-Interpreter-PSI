@@ -16,7 +16,7 @@ public class CatalogStoreTests
         await store.SaveAsync(path, catalog);
         var loaded = await store.LoadAsync(path);
 
-        Assert.Equal(catalog, loaded);
+        Assert.Equal(CatalogJson.Serialize(catalog), CatalogJson.Serialize(loaded));
         Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
     }
 
@@ -32,7 +32,7 @@ public class CatalogStoreTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(path, incomplete));
 
         var loaded = await store.LoadAsync(path);
-        Assert.Equal(original, loaded);
+        Assert.Equal(CatalogJson.Serialize(original), CatalogJson.Serialize(loaded));
         Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
     }
 
