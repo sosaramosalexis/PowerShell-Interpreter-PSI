@@ -265,4 +265,56 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(transport.RequestJson);
     }
 
+
+    [Fact]
+    public async Task OutboundRequestPreservesValidatedSnapshotAndAllJsonValueKinds()
+    {
+        using var sourceDocument = JsonDocument.Parse(
+            """{"text":"original","enabled":true,"count":42,"nothing":null,"items":[1,"two"],"metadata":{"source":"fixture"}}""");
+        var sourceArguments = sourceDocument.RootElement.EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value);
+        var operation = new ValidatedOperation(
+            "Get-Service", "Microsoft.PowerShell.Management", "Name", sourceArguments);
+
+        // Mutating the caller's source after validation must not alter the outbound snapshot.
+        sourceArguments.Clear();
+        using var replacement = JsonDocument.Parse("\"mutated\"");
+        sourceArguments["text"] = replacement.RootElement;
+
+        var transport = new StubTransport((_, _) => Task.FromResult(
+            ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                "corr-integrity", ExecutionerOutcome.Succeeded, Output: "ok"))));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-integrity");
+
+        var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        using var sentDocument = JsonDocument.Parse(transport.RequestJson!);
+        var root = sentDocument.RootElement;
+        Assert.Equal(1, root.GetProperty("protocolVersion").GetInt32());
+        Assert.Equal("corr-integrity", root.GetProperty("correlationId").GetString());
+
+        var rootProperties = root.EnumerateObject().Select(property => property.Name).ToArray();
+        Assert.Equal(new[] { "protocolVersion", "correlationId", "operation" }, rootProperties);
+
+        var sentOperation = root.GetProperty("operation");
+        Assert.Equal("Get-Service", sentOperation.GetProperty("commandName").GetString());
+        Assert.Equal("Microsoft.PowerShell.Management", sentOperation.GetProperty("moduleName").GetString());
+        Assert.Equal("Name", sentOperation.GetProperty("parameterSetName").GetString());
+
+        var operationProperties = sentOperation.EnumerateObject()
+            .Select(property => property.Name).ToArray();
+        Assert.Equal(new[] { "commandName", "moduleName", "parameterSetName", "arguments" }, operationProperties);
+
+        var arguments = sentOperation.GetProperty("arguments");
+        Assert.Equal("original", arguments.GetProperty("text").GetString());
+        Assert.True(arguments.GetProperty("enabled").GetBoolean());
+        Assert.Equal(42, arguments.GetProperty("count").GetInt32());
+        Assert.Equal(JsonValueKind.Null, arguments.GetProperty("nothing").ValueKind);
+        Assert.Equal("[1,\"two\"]", arguments.GetProperty("items").GetRawText());
+        Assert.Equal("{\"source\":\"fixture\"}", arguments.GetProperty("metadata").GetRawText());
+        Assert.DoesNotContain("callerId", transport.RequestJson!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tenantId", transport.RequestJson!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("target", transport.RequestJson!, StringComparison.OrdinalIgnoreCase);
+    }
 }
