@@ -581,4 +581,138 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(transport.RequestJson);
     }
 
+    [Theory]
+    [InlineData(ExecutionerOutcome.AuthorizationDenied, "denied_code", "Denied safely.")]
+    [InlineData(ExecutionerOutcome.SubmissionRejected, "rejected_code", "Rejected safely.")]
+    [InlineData(ExecutionerOutcome.Failed, "failed_code", "Failed safely.")]
+    public async Task MismatchedCorrelationCannotBecomeAnotherRequestOutcome(
+        ExecutionerOutcome outcome,
+        string errorCode,
+        string error)
+    {
+        var transport = new StubTransport((_, _) => Task.FromResult(
+            ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                "another-request", outcome,
+                ErrorCode: errorCode,
+                Error: error))));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-original");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("correlation_mismatch", result.ErrorCode);
+        Assert.Equal("Execution failed.", result.Error);
+        Assert.Null(result.Output);
+    }
+
+    [Fact]
+    public async Task ConcurrentOutOfOrderResponsesRemainIsolatedByCorrelationId()
+    {
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+
+            // Deliberately complete later requests first to expose any shared response state.
+            var delay = request.CorrelationId switch
+            {
+                "corr-one" => 60,
+                "corr-two" => 30,
+                _ => 1
+            };
+            await Task.Delay(delay);
+
+            var response = request.CorrelationId switch
+            {
+                "corr-one" => new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded, Output: "output-one"),
+                "corr-two" => new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.AuthorizationDenied,
+                    ErrorCode: "remote_denial", Error: "Remote denial detail."),
+                "corr-three" => new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Failed,
+                    ErrorCode: "remote_failure", Error: "Remote failure detail."),
+                _ => throw new InvalidOperationException("Unexpected correlation identifier.")
+            };
+
+            return ExecutionerProtocolJson.SerializeResponse(response);
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-one",
+                2 => "corr-two",
+                3 => "corr-three",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var firstTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var secondTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var thirdTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        var results = await Task.WhenAll(firstTask, secondTask, thirdTask);
+
+        Assert.Equal(ExecutionStatus.Succeeded, results[0].Status);
+        Assert.Equal("output-one", results[0].Output);
+        Assert.Null(results[0].ErrorCode);
+
+        Assert.Equal(ExecutionStatus.AuthorizationDenied, results[1].Status);
+        Assert.Equal("authorization_denied", results[1].ErrorCode);
+        Assert.Null(results[1].Output);
+        Assert.DoesNotContain("Remote", results[1].Error ?? string.Empty);
+
+        Assert.Equal(ExecutionStatus.Failed, results[2].Status);
+        Assert.Equal("execution_failed", results[2].ErrorCode);
+        Assert.Null(results[2].Output);
+        Assert.DoesNotContain("Remote", results[2].Error ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task SequentialOutcomesDoNotRetainPreviousResponseData()
+    {
+        var responses = new Queue<ExecutionerResponseEnvelope>(
+        [
+            new("corr-first", ExecutionerOutcome.Succeeded, Output: "first-output"),
+            new("corr-second", ExecutionerOutcome.AuthorizationDenied,
+                ErrorCode: "remote_denial", Error: "Remote denial detail."),
+            new("corr-third", ExecutionerOutcome.Succeeded, Output: "third-output")
+        ]);
+
+        var transport = new StubTransport((requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            var response = responses.Dequeue();
+            Assert.Equal(request.CorrelationId, response.CorrelationId);
+            return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(response));
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-first",
+                2 => "corr-second",
+                3 => "corr-third",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var third = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Succeeded, first.Status);
+        Assert.Equal("first-output", first.Output);
+
+        Assert.Equal(ExecutionStatus.AuthorizationDenied, second.Status);
+        Assert.Null(second.Output);
+        Assert.Equal("authorization_denied", second.ErrorCode);
+
+        Assert.Equal(ExecutionStatus.Succeeded, third.Status);
+        Assert.Equal("third-output", third.Output);
+        Assert.Null(third.ErrorCode);
+        Assert.Null(third.Error);
+    }
 }
