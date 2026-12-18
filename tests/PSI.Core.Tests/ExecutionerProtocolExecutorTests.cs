@@ -45,6 +45,9 @@ public class ExecutionerProtocolExecutorTests
         Assert.Equal("corr-test", sent.CorrelationId);
         Assert.Equal("Get-Service", sent.Operation.CommandName);
         Assert.True(sent.Operation.Arguments["enabled"].GetBoolean());
+        Assert.Equal(
+            """{"protocolVersion":1,"correlationId":"corr-test","operation":{"commandName":"Get-Service","moduleName":"Microsoft.PowerShell.Management","parameterSetName":"Name","arguments":{"serviceName":"Spooler","enabled":true}}}""",
+            transport.RequestJson);
     }
 
     [Theory]
