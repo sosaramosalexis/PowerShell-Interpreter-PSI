@@ -132,6 +132,59 @@ Do not connect to a live tenant, acquire tenant credentials, or execute administ
 
 This milestone creates the factual foundation for later deterministic request resolution, parameter validation, tenant/identity integration, and a separately controlled Executioner.
 
+## Current implementation
+
+The current foundation includes a .NET 8 core, local PowerShell 7 discovery, command and parameter metadata extraction, versioned JSON catalogs, and a cross-platform GitHub Actions build. The CLI supports scanning, safe catalog refresh, search, and command inspection.
+
+### CLI quick start
+
+Run these commands from the repository root:
+
+```powershell
+# Discover the current PowerShell environment and export a JSON snapshot
+dotnet run --project src/PSI.CLI -- scan ./artifacts/catalog.json
+
+# Refresh the default persistent catalog (only a complete scan replaces it)
+dotnet run --project src/PSI.CLI -- refresh ./psi-catalog.json
+
+# Search command names and module names
+dotnet run --project src/PSI.CLI -- search Get- --catalog ./psi-catalog.json
+
+# Filter by module and command type
+dotnet run --project src/PSI.CLI -- search service --module Microsoft.PowerShell.Management --type Cmdlet
+
+# Inspect parameter sets, types, aliases, and mandatory flags
+dotnet run --project src/PSI.CLI -- inspect Get-Service --catalog ./psi-catalog.json
+```
+
+Search and inspect default to `./psi-catalog.json` when `--catalog` is omitted. These commands read catalog metadata; they do not execute the inspected PowerShell commands.
+
+### Validate a structured request
+
+Create a JSON request file. Argument values are JSON values, and parameter names may use their discovered aliases.
+
+```json
+{
+  "commandName": "Get-Service",
+  "moduleName": "Microsoft.PowerShell.Management",
+  "parameterSetName": "Name",
+  "arguments": {
+    "Name": "Spooler"
+  }
+}
+```
+
+Validate it against a previously generated catalog:
+
+```powershell
+dotnet run --project src/PSI.CLI -- validate ./request.json ./psi-catalog.json
+```
+
+A successful result contains a normalized operation with canonical parameter names. A failed result contains structured issue codes such as `CommandNotFound`, `UnknownParameter`, `MissingRequiredParameter`, `ParameterTypeMismatch`, or `ParameterSetAmbiguous`. PSI does not invoke the command. Custom PowerShell types that PSI cannot safely infer are not rejected based on guessed type rules; the runtime remains authoritative for final binding.
+
+Validation is not authorization, approval, or execution. A valid operation must still pass the integrating deployment's identity, policy, and execution controls.
+
+
 ## Security principles
 
 - **Separation of concerns:** interpretation, identity, authorization, and execution are separate responsibilities.
@@ -168,7 +221,7 @@ Actual runtime requirements and resource consumption depend on the installed Pow
 
 ## Project status
 
-This repository establishes the project's purpose, boundaries, and intended architecture. It does not claim that the complete catalog, discovery engine, interpreter, connectors, execution adapters, or security controls have already been implemented.
+The discovery and catalog foundation is under active development on the `phase-1-foundation` branch. Request interpretation, structured validation, tenant/identity connectors, authorization policy, and controlled execution are future milestones and are not implemented yet.
 
 Implementation status, supported versions, installation instructions, and tested integrations should be updated as they become available.
 

@@ -1,0 +1,120 @@
+# Development checkpoints
+
+## 1 — Foundation
+Core capability records, discovery contract, JSON catalog serialization and tests.
+Build on Windows and Linux through GitHub Actions. **Completed.**
+
+## 2 — Runtime discovery
+Locate PowerShell 7 installations and collect runtime information. Enumerate modules and commands without connecting to tenants. Record partial failures. **Completed.**
+
+## 3 — Metadata and catalog
+Extract parameter sets, aliases, types and mandatory flags. **Completed.**
+
+## 4 — Catalog operations and CLI
+Persist validated catalogs, search by command name/module/type, inspect parameter sets, and refresh without replacing a last-known-good catalog after incomplete discovery. **Completed.**
+
+## 5 — Structured request validation
+Accept structured command requests, resolve commands and parameter sets, normalize aliases, and validate required parameters and known value types without executing PowerShell. **Completed; CI passed.**
+
+## 6 — Execution boundary and release readiness
+Define a non-executing handoff contract for a separate Executioner, with deny-by-default authorization and unit tests. **Completed; CI passed.** See EXECUTION-BOUNDARY.md. Next: test orchestration with fake executors before implementing execution. No tenant connection or privileged command execution is included in this stage.
+
+Execution, authentication, authorization and optional AI remain separate responsibilities. Discoverability and successful validation do not imply authorization or permission to execute.
+
+## 7 — Authorization orchestration
+Coordinate authorization and an injected executor, with denial, exception and cancellation tests. **Completed; CI passed.**
+
+## 8 — Immutable operation handoff
+Copy and clone JSON arguments into a read-only snapshot when constructing a validated operation. Authorization and execution receive the same immutable operation. Tests cover source mutation, disposed JSON documents and read-only access. **Completed; CI passed.**
+
+No live PowerShell executor or tenant connection is enabled by this checkpoint.
+
+## 9 — Explicit authorization grants
+Add an in-memory allow-list matching caller identity, command, module and parameter set. Empty policies deny all. This policy does not constrain argument values and is not a production authorization system. **Completed; CI passed.**
+
+## 10 — Argument restrictions
+Wrap an authorization policy with an exact scalar JSON argument allow-list. Missing, extra, complex or different values are denied. Comparison uses raw JSON representation, so equivalent differently encoded values may be denied. No live execution is enabled. **Completed; CI passed.**
+
+## 11 — Data-only scalar binding plan
+Prepare immutable parameter values for a future adapter without constructing scripts or invoking PowerShell. Supports strings, booleans, null and signed 64-bit integers; rejects other values. **Completed; CI passed.**
+
+## 12 — Authorization audit contract
+Add an optional audit wrapper and sink contract for authorization decisions. Argument values are excluded; sink failures propagate before execution. No persistent sink or live executor is configured. **Completed; CI passed.**
+
+## 13 — End-to-end authorization pipeline tests
+Exercise catalog validation, explicit caller/command grants, exact scalar argument restrictions, audit recording, and the injected executor as one integrated path. Verify allowed operations reach the executor once, denied argument values are audited and never execute, audit sink failures stop execution, and invalid requests do not produce executable operations. The executor remains a test double; no PowerShell process or tenant connection is enabled. **Completed; CI passed.**
+
+## 14 — Single-use execution submissions and cancellation
+Make each ValidatedOperation instance a single-use submission per OperationCoordinator. The claim is atomic and occurs before authorization, so repeated or concurrent submissions cannot invoke the executor more than once. A denied, failed, or cancelled attempt consumes that instance; deliberate retries require a newly validated operation. Verify execution cancellation is forwarded to the executor and propagates to the caller. This is an in-memory, per-coordinator safeguard, not durable cross-process idempotency. No live PowerShell executor or tenant connection is enabled. **Completed; CI passed.**
+
+## 15 — Structured execution outcomes and safe errors
+Represent successful execution, authorization denial, duplicate submission and execution failure with explicit result statuses and stable error codes. Keep cancellation as cooperative cancellation that propagates to the caller. Normalize executor failures at the coordinator boundary so exception details, adapter error text and failed output are not exposed. Preserve successful output. No live PowerShell executor or tenant connection is enabled. **Completed; CI passed.**
+
+## 16 — Independent Executioner integration contract
+Specify a versioned, structured handoff between PSI and a separately deployable Executioner. Define the operation envelope, trusted identity/target binding, stable outcomes, cancellation, safe error handling, fail-closed enforcement sequence, and protocol evolution rules. Explicitly distinguish the current in-process executor seam from a future remote transport. No transport, tenant connector, approval workflow, live PowerShell adapter, or privileged execution is implemented. **Completed; CI passed.** See EXECUTIONER-CONTRACT.md.
+
+## 17 — Executioner protocol models and envelope validation
+Add versioned structured request/response models, convert immutable validated operations into protocol payloads, and validate protocol version, correlation ID, and required operation fields before any future handoff. Keep caller identity, tenant, and target context out of caller-controlled protocol fields; the trusted host must bind them separately. Add tests for valid and malformed envelopes. No transport, authorization bypass, live PowerShell execution, or tenant connection is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+## 18 — Executioner protocol JSON serialization
+Implement strict JSON serialization and deserialization for versioned request and response envelopes. Preserve typed JSON arguments, use camelCase fields and stable snake_case outcome strings, reject unknown fields and invalid enum values, and validate envelopes at the deserialization boundary. Reject unsafe response combinations such as output on failed outcomes. No transport, authentication, authorization, or PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+## 19 — Executioner protocol compatibility and required-field hardening
+Require mandatory JSON envelope fields during deserialization; add compatibility tests for canonical v1 property names, all stable outcome strings, numeric enum rejection, missing fields, and preservation of JSON value kinds. Keep strict unknown-field handling and fail-closed response invariants. No transport, authentication, authorization, or PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+## 20 — Transport-neutral Executioner protocol adapter
+Introduce an `IOperationExecutor` adapter that converts an immutable validated operation into the versioned JSON request, exchanges it through an injected transport interface, and validates the correlated response before mapping stable outcomes. Normalize transport/protocol failures, suppress remote diagnostics, and propagate caller cancellation. Tests use a fake transport only. No concrete network/process transport, authentication provider, tenant connector, or live PowerShell execution is included. **Completed; CI passed on Ubuntu and Windows.**
+
+## 21 — Duplicate-property rejection in protocol JSON
+Reject duplicate JSON member names at every nesting depth before request or response deserialization. This prevents ambiguous payload interpretation across parsers and transports, including duplicates inside typed operation arguments. Add request and response regression tests. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+## 22 — Executioner protocol resource bounds
+Bound request and response JSON payloads to 1 MiB measured in UTF-8 bytes and limit JSON nesting depth to 32 for both inbound parsing and outbound serialization. Reject oversized payloads before parsing and enforce the same limits when writing protocol messages. Add regression tests for oversized requests/responses, excessive nesting, and oversized serialized output. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (including nesting-depth regression fix).**
+
+## 23 — Protocol semantic field limits
+Bound protocol-controlled semantic fields independently of the overall JSON payload limit: command, module, parameter-set, and argument names; argument count; and response error metadata. Apply the same validation to inbound and outbound messages, fail closed with stable validation errors, and add boundary tests for exact-limit acceptance and over-limit rejection. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 24 — Canonical argument-name handling
+Ensure argument names obey the same printable-name constraints as other operation identifiers and reject case-insensitive collisions before constructing the immutable operation snapshot. Apply consistent rejection to direct model construction, request validation, JSON deserialization, and serialization. Add regression tests for control characters, whitespace-only names, and case variants that would otherwise collide in the case-insensitive argument dictionary. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 25 — Stable response error-code invariants
+Require every non-success Executioner response to carry a bounded, non-empty stable error code using a conservative machine-readable character set. Keep success responses free of error metadata, validate the same rules for inbound and outbound responses, and add boundary and malformed-code regression tests. This makes error handling predictable for clients without exposing diagnostics. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+## 26 — Safe response error-message invariants
+Require non-success response messages to be present when required by the protocol, bounded, non-empty, and composed only of safe printable characters. Keep success responses free of error metadata, apply identical inbound/outbound validation, and add exact-boundary and malformed-message regression tests. Preserve stable error codes and avoid exposing exception, transport, or adapter diagnostics. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 27 — Executioner response correlation invariants
+Require every response to correlate to the exact originating request, reject mismatched or missing correlation identifiers at the adapter boundary, and prove that mismatched responses never become successful execution results. Add inbound/outbound and adapter regression tests while preserving cancellation and safe-error behavior. Use fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 28 — Executioner transport failure and cancellation invariants
+Prove the adapter fails closed for transport failures without leaking exception details, distinguishes caller-requested cancellation from unrelated transport cancellation, and consistently propagates the caller cancellation token. Add regression tests for synchronous and asynchronous transport faults, cancellation races, and safe result mapping. Continue using fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 29 — Executioner request preparation failure invariants
+Normalize failures while preparing the outbound Executioner request, including correlation-ID generation and request construction, into safe fail-closed results. Ensure invalid or unavailable correlation IDs never reach the transport, exception details are not exposed, and caller cancellation remains distinguishable and propagates correctly. Add regression tests for throwing correlation factories, invalid generated identifiers, and request-preparation failures. Continue using fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+
+## 30 — Executioner request payload integrity invariants
+Prove the outbound request preserves the validated operation's command identity, parameter-set selection, and typed argument values without introducing caller-controlled trusted identity, tenant, or target fields. Add regression coverage for nested JSON value preservation, immutable snapshot behavior, and exact request-envelope contents. Keep serialization limits and validation active at the outbound boundary. Fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 31 — Executioner outbound request validation invariants
+Prove that the adapter refuses malformed or semantically invalid outbound request envelopes before transport, even when invalid state is introduced through future model or serialization changes. Cover required identifiers, protocol version, operation metadata, argument-name constraints, duplicate/colliding names, and resource limits at the final outbound boundary. Assert that rejected requests never reach the transport and failures remain safe and fail-closed. Fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 32 — Executioner outbound response boundary invariants
+Prove that the adapter accepts only fully valid, safely bounded, correctly correlated responses at the final inbound boundary before mapping them into public execution results. Cover malformed response envelopes, invalid outcome/error metadata combinations, unsafe or oversized output, duplicate JSON properties, and response payload resource limits. Assert that invalid responses never produce success or leak transport/adapter diagnostics. Use fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 33 — Executioner protocol round-trip and compatibility invariants
+Prove that valid request and response envelopes survive serialization and deserialization without changing their semantic contents, typed JSON values, stable outcome/error metadata, or correlation identifiers. Add round-trip regression coverage for boundary values and ensure malformed or non-canonical data remains rejected consistently. Keep strict unknown-field, duplicate-property, resource-limit, and fail-closed validation behavior. Fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 34 — Executioner protocol canonical serialization invariants
+Prove that equivalent valid protocol models serialize into stable, deterministic canonical JSON across repeated calls and supported platforms. Lock down property naming, field ordering, outcome strings, null/omitted-field behavior, and typed argument representation where the protocol contract requires it. Add regression tests ensuring serialization changes cannot silently alter the wire contract, while retaining strict validation, duplicate-property rejection, resource limits, and round-trip compatibility. Fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; documentation CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 35 — Executioner protocol version compatibility invariants
+Define and test the exact compatibility behavior for the currently supported protocol version. Prove that supported version identifiers are accepted consistently, unsupported or malformed versions fail closed at both inbound and outbound boundaries, and version-specific fields cannot be silently misinterpreted. Lock down stable validation outcomes for version mismatches while preserving canonical serialization, strict unknown-field handling, duplicate-property rejection, resource limits, and round-trip behavior. Fake transport only; no version negotiation service, network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 36 — Executioner protocol adversarial input invariants
+Harden protocol parsing against adversarial but syntactically plausible JSON representations. Add regression coverage for escaped and case-variant property names, trailing JSON content, non-canonical encodings, unexpected token kinds, and boundary numeric/string representations. Ensure every rejected payload fails closed with stable validation behavior before transport or public result mapping, while valid canonical payloads remain compatible. Preserve duplicate-property detection, strict unknown-field handling, payload/depth limits, and safe error boundaries. Fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (Push and Pull Request).**
+
+## 37 — Executioner protocol deserialization failure normalization invariants
+Guarantee that malformed inbound request and response JSON is rejected through the protocol's documented validation boundary, with stable `JsonException` failures rather than leaking constructor, argument, null-reference, or model-mapping exceptions. Add regression coverage for null required values, invalid nested model fields, wrong JSON token kinds, and malformed response metadata. Assert rejected payloads never reach fake transport or public result mapping, while canonical valid payloads remain compatible. Preserve strict unknown-field and duplicate-property handling, payload/depth limits, and safe error boundaries. Fake transport only; no network transport, authentication, tenant connector, or live PowerShell execution is introduced.
