@@ -411,4 +411,73 @@ public class ExecutionerProtocolExecutorTests
         Assert.Equal("invalid_executioner_request", result.ErrorCode);
         Assert.Null(transport.RequestJson);
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"unknown_state"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","errorCode":"unexpected"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"failed","output":"not allowed","errorCode":"failed"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"failed"}""")]
+    [InlineData("""{"correlationId":"corr-response","correlationId":"corr-response","outcome":"succeeded"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","unexpected":"field"}""")]
+    [InlineData("""{"correlationId":"corr-response","outcome":"succeeded","output":"bad\\u001b[31mtext"}""")]
+    public async Task InvalidInboundResponseNeverBecomesExecutionResult(string responseJson)
+    {
+        var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-response");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_response", result.ErrorCode);
+        Assert.NotNull(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task OversizedInboundResponseNeverBecomesExecutionResult()
+    {
+        var output = new string('x', ExecutionerProtocolJson.MaximumPayloadBytes);
+        var responseJson = JsonSerializer.Serialize(new ExecutionerResponseEnvelope(
+            "corr-response", ExecutionerOutcome.Succeeded, Output: output));
+        var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-response");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_response", result.ErrorCode);
+        Assert.NotNull(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task ExcessivelyNestedInboundResponseNeverBecomesExecutionResult()
+    {
+        var nested = new string('[', ExecutionerProtocolJson.MaximumJsonDepth + 1) +
+            "0" + new string(']', ExecutionerProtocolJson.MaximumJsonDepth + 1);
+        var responseJson = """{"correlationId":"corr-response","outcome":"succeeded","output":""" +
+            JsonSerializer.Serialize(nested) + "}";
+        var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-response");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_response", result.ErrorCode);
+        Assert.NotNull(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task ValidInboundResponsePreservesNormalMultilineOutput()
+    {
+        const string output = "Name  Status\\r\\nSpooler Running\\n";
+        var responseJson = ExecutionerProtocolJson.SerializeResponse(
+            new ExecutionerResponseEnvelope("corr-response", ExecutionerOutcome.Succeeded, Output: output));
+        var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-response");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(output, result.Output);
+    }
 }
