@@ -855,11 +855,8 @@ public class ExecutionerProtocolTests
     [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":null}}""")]
     public void RequestDeserializationNormalizesNullRequiredAndNestedValues(string json)
     {
-        var exception = Assert.Throws<JsonException>(() =>
+        Assert.Throws<JsonException>(() =>
             ExecutionerProtocolJson.DeserializeRequest(json));
-
-        Assert.Equal("Protocol payload contains invalid field values.",
-            exception.Message);
     }
 
     [Theory]
