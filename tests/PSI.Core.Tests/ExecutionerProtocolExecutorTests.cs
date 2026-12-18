@@ -317,4 +317,98 @@ public class ExecutionerProtocolExecutorTests
         Assert.DoesNotContain("tenantId", transport.RequestJson!, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("target", transport.RequestJson!, StringComparison.OrdinalIgnoreCase);
     }
+
+
+    [Fact]
+    public async Task InvalidOutboundOperationMetadataNeverReachesTransport()
+    {
+        var invalidOperations = new[]
+        {
+            new ValidatedOperation(" ", null, "Name", new Dictionary<string, JsonElement>()),
+            new ValidatedOperation("Get-Service", "bad\\nmodule", "Name", new Dictionary<string, JsonElement>()),
+            new ValidatedOperation("Get-Service", null,
+                new string('x', ExecutionerProtocolValidator.MaximumOperationNameLength + 1),
+                new Dictionary<string, JsonElement>())
+        };
+
+        foreach (var operation in invalidOperations)
+        {
+            var transport = new StubTransport((_, _) => Task.FromResult("{}"));
+            var executor = new ExecutionerProtocolExecutor(transport, () => "corr-outbound");
+
+            var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+            Assert.Equal(ExecutionStatus.Failed, result.Status);
+            Assert.Equal("invalid_executioner_request", result.ErrorCode);
+            Assert.Null(transport.RequestJson);
+        }
+    }
+
+    [Fact]
+    public async Task InvalidOutboundArgumentNameNeverReachesTransport()
+    {
+        using var value = JsonDocument.Parse("1");
+        var operation = new ValidatedOperation("Get-Service", null, "Name",
+            new Dictionary<string, JsonElement> { ["bad\\tname"] = value.RootElement });
+        var transport = new StubTransport((_, _) => Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-outbound");
+
+        var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Null(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task TooManyOutboundArgumentsNeverReachTransport()
+    {
+        using var value = JsonDocument.Parse("0");
+        var arguments = Enumerable.Range(0, ExecutionerProtocolValidator.MaximumArgumentCount + 1)
+            .ToDictionary(index => $"arg{index}", _ => value.RootElement.Clone());
+        var operation = new ValidatedOperation("Get-Service", null, "Name", arguments);
+        var transport = new StubTransport((_, _) => Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-outbound");
+
+        var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Null(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task OversizedOutboundPayloadNeverReachesTransport()
+    {
+        using var value = JsonDocument.Parse(JsonSerializer.Serialize(
+            new string('x', ExecutionerProtocolJson.MaximumPayloadBytes)));
+        var operation = new ValidatedOperation("Get-Service", null, "Name",
+            new Dictionary<string, JsonElement> { ["payload"] = value.RootElement });
+        var transport = new StubTransport((_, _) => Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-outbound");
+
+        var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Null(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task ExcessivelyNestedOutboundArgumentNeverReachesTransport()
+    {
+        var nested = new string('[', ExecutionerProtocolJson.MaximumJsonDepth + 1) +
+            "0" + new string(']', ExecutionerProtocolJson.MaximumJsonDepth + 1);
+        using var value = JsonDocument.Parse(nested);
+        var operation = new ValidatedOperation("Get-Service", null, "Name",
+            new Dictionary<string, JsonElement> { ["nested"] = value.RootElement });
+        var transport = new StubTransport((_, _) => Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-outbound");
+
+        var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Null(transport.RequestJson);
+    }
 }
