@@ -255,4 +255,23 @@ public class ExecutionerProtocolTests
             ExecutionerProtocolJson.DeserializeRequest(json));
     }
 
+    [Theory]
+    [InlineData("""{"protocolVersion":1,"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{"filter":"one","filter":"two"}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{"nested":{"key":1,"key":2}}}}""")]
+    public void RequestDeserializationRejectsDuplicatePropertiesAtEveryDepth(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Fact]
+    public void ResponseDeserializationRejectsDuplicateProperties()
+    {
+        const string json = """{"correlationId":"corr","outcome":"failed","outcome":"succeeded"}""";
+
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
 }
