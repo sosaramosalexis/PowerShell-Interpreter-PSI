@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Collections.ObjectModel;
 
 namespace PSI.Core.Models;
 
@@ -18,11 +19,26 @@ public sealed record ValidationIssue(string Code, string Message, string? Parame
 /// A normalized, validated operation description. It is not an authorization
 /// decision and cannot execute itself.
 /// </summary>
-public sealed record ValidatedOperation(
-    string CommandName,
-    string? ModuleName,
-    string ParameterSetName,
-    Dictionary<string, JsonElement> Arguments);
+public sealed class ValidatedOperation
+{
+    public string CommandName { get; }
+    public string? ModuleName { get; }
+    public string ParameterSetName { get; }
+    public IReadOnlyDictionary<string, JsonElement> Arguments { get; }
+
+    public ValidatedOperation(string commandName, string? moduleName, string parameterSetName,
+        IReadOnlyDictionary<string, JsonElement> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        CommandName = commandName;
+        ModuleName = moduleName;
+        ParameterSetName = parameterSetName;
+        var copy = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var argument in arguments)
+            copy.Add(argument.Key, argument.Value.Clone());
+        Arguments = new ReadOnlyDictionary<string, JsonElement>(copy);
+    }
+}
 
 public sealed record OperationValidationResult(
     bool IsValid,
