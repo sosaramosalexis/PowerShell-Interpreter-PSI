@@ -524,7 +524,7 @@ public class ExecutionerProtocolTests
     [InlineData("corr ")]
     [InlineData("corr id")]
     [InlineData("café")]
-    [InlineData("corr\\u007f")]
+    [InlineData("corr\u007f")]
     public void CorrelationIdRejectsWhitespaceAndNonVisibleAscii(string correlationId)
     {
         var result = ExecutionerProtocolValidator.Validate(
@@ -548,7 +548,7 @@ public class ExecutionerProtocolTests
     [InlineData(" corr")]
     [InlineData("corr id")]
     [InlineData("café")]
-    [InlineData("corr\\u007f")]
+    [InlineData("corr\u007f")]
     public void ResponseSerializationRejectsInvalidCorrelationIds(string correlationId)
     {
         var response = new ExecutionerResponseEnvelope(
