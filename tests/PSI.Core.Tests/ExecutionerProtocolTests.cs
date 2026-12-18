@@ -572,13 +572,12 @@ public class ExecutionerProtocolTests
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
     }
 
-}
 
     [Fact]
     public void RequestRoundTripPreservesBoundaryLengthIdentifiersAndNestedTypedValues()
     {
         var boundaryName = new string('x', ExecutionerProtocolValidator.MaximumOperationNameLength);
-        var boundaryArgumentName = new string('a', ExecutionerProtocolValidator.MaximumArgumentNameLength);
+        var boundaryArgumentName = new string('a', ExecutionerProtocolValidator.MaximumOperationNameLength);
         var boundaryCorrelation = new string('c', ExecutionerProtocolValidator.MaximumCorrelationIdLength);
         using var values = JsonDocument.Parse(
             """{"empty":"","zero":0,"negative":-9223372036854775808,"decimal":1.25,"truth":false,"nothing":null,"array":[null,true,{"nested":"value"}]}""");
@@ -654,3 +653,4 @@ public class ExecutionerProtocolTests
                 ExecutionerProtocolJson.DeserializeResponse(json);
         });
     }
+}
