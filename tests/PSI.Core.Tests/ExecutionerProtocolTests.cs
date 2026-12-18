@@ -736,4 +736,115 @@ public class ExecutionerProtocolTests
                 ExecutionerProtocolJson.DeserializeResponse(json);
         });
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("true")]
+    [InlineData("1")]
+    [InlineData("\"request\"")]
+    public void RequestDeserializationRejectsUnexpectedRootTokenKinds(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":[],}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":[]}}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":null}}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":[],\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}")]
+    public void RequestDeserializationRejectsUnexpectedFieldTokenKinds(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("{\"protocolVersion\":1,\"\\u0070rotocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{\"filter\":1,\"\\u0066ilter\":2}}}")]
+    public void RequestDeserializationRejectsEscapedDuplicatePropertyNames(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("{\"ProtocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"CommandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{\"Name\":1,\"name\":2}}}")]
+    public void RequestDeserializationRejectsCaseVariantProtocolProperties(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}} {}")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}} true")]
+    [InlineData("{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}} garbage")]
+    public void RequestDeserializationRejectsTrailingJsonContent(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Theory]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":\"succeeded\"} {}")]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":\"succeeded\"} false")]
+    public void ResponseDeserializationRejectsTrailingJsonContent(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("false")]
+    [InlineData("0")]
+    public void ResponseDeserializationRejectsUnexpectedRootTokenKinds(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Theory]
+    [InlineData("{\"correlationId\":[],\"outcome\":\"succeeded\"}")]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":[]}")]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":true}")]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":null}")]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":\"succeeded\",\"output\":{}}")]
+    public void ResponseDeserializationRejectsUnexpectedFieldTokenKinds(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Theory]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":\"succeeded\",\"\\u006futcome\":\"failed\"}")]
+    [InlineData("{\"correlationId\":\"corr\",\"outcome\":\"succeeded\",\"Output\":\"shadow\"}")]
+    [InlineData("{\"CorrelationId\":\"corr\",\"outcome\":\"succeeded\"}")]
+    public void ResponseDeserializationRejectsEscapedDuplicatesAndCaseVariants(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData("1e0")]
+    [InlineData("\"1\"")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("2147483648")]
+    [InlineData("-2147483649")]
+    public void RequestDeserializationRejectsNonCanonicalOrOutOfRangeVersionNumbers(string version)
+    {
+        var json = "{\"protocolVersion\":" + version +
+            ",\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}";
+        Assert.ThrowsAny<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
 }
