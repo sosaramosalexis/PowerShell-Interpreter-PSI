@@ -557,10 +557,17 @@ public class ExecutionerProtocolTests
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
     }
 
-    [Fact]
-    public void ResponseDeserializationRejectsInvalidCorrelationId()
+    [Theory]
+    [InlineData("corr id")]
+    [InlineData("corr\u007f")]
+    [InlineData("café")]
+    public void ResponseDeserializationRejectsInvalidCorrelationId(string correlationId)
     {
-        const string json = """{"correlationId":"corr id","outcome":"succeeded"}""";
+        var json = JsonSerializer.Serialize(new
+        {
+            correlationId,
+            outcome = "succeeded"
+        });
 
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
     }
