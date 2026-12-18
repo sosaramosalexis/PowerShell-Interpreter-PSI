@@ -100,6 +100,46 @@ public class ExecutionerProtocolExecutorTests
         Assert.Equal("invalid_executioner_response", result.ErrorCode);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   \t\r\n")]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("\"response\"")]
+    [InlineData("42")]
+    public async Task MalformedResponseContentFailsClosedWithoutExposingParserDetails(string responseJson)
+    {
+        var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Null(result.Output);
+        Assert.Equal("invalid_executioner_response", result.ErrorCode);
+        Assert.Equal("Execution failed.", result.Error);
+        Assert.NotNull(transport.RequestJson);
+        Assert.DoesNotContain("JsonException", result.Error ?? string.Empty);
+        Assert.DoesNotContain("JsonReader", result.Error ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task NullResponseContentFailsClosedWithoutExposingArgumentDiagnostics()
+    {
+        var transport = new StubTransport((_, _) => Task.FromResult<string>(null!));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-test");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Null(result.Output);
+        Assert.Equal("invalid_executioner_response", result.ErrorCode);
+        Assert.Equal("Execution failed.", result.Error);
+        Assert.NotNull(transport.RequestJson);
+        Assert.DoesNotContain("ArgumentNullException", result.Error ?? string.Empty);
+    }
+
     [Fact]
     public async Task TransportFailureIsNormalized()
     {
