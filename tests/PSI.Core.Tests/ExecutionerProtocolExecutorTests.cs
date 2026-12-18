@@ -810,4 +810,113 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(second.ErrorCode);
         Assert.Null(second.Error);
     }
+
+
+    [Fact]
+    public async Task ConcurrentCancellationDoesNotContaminateIndependentRequest()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, token) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            if (request.CorrelationId == "corr-cancelled")
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("Cancelled transport unexpectedly completed.");
+            }
+
+            if (request.CorrelationId == "corr-independent")
+            {
+                await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded, Output: "independent-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancelled",
+                2 => "corr-independent",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        var independentTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+        var independent = await independentTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, independent.Status);
+        Assert.Equal("independent-output", independent.Output);
+        Assert.Null(independent.ErrorCode);
+        Assert.Null(independent.Error);
+    }
+
+    [Fact]
+    public async Task SubsequentRequestsRemainUsableAfterPreviousRequestCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var transport = new StubTransport(async (requestJson, token) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (request.CorrelationId == "corr-cancel-first")
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("Cancelled transport unexpectedly completed.");
+            }
+
+            if (request.CorrelationId is "corr-after-cancel-one" or "corr-after-cancel-two")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: request.CorrelationId == "corr-after-cancel-one" ? "output-one" : "output-two"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancel-first",
+                2 => "corr-after-cancel-one",
+                3 => "corr-after-cancel-two",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var third = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("output-one", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+
+        Assert.Equal(ExecutionStatus.Succeeded, third.Status);
+        Assert.Equal("output-two", third.Output);
+        Assert.Null(third.ErrorCode);
+        Assert.Null(third.Error);
+    }
+
 }
