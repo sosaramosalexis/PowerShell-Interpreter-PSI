@@ -62,4 +62,4 @@ Implement strict JSON serialization and deserialization for versioned request an
 
 
 ## 19 — Executioner protocol compatibility and required-field hardening
-Require mandatory JSON envelope fields during deserialization; add compatibility tests for canonical v1 property names, all stable outcome strings, numeric enum rejection, missing fields, and preservation of JSON value kinds. Keep strict unknown-field handling and fail-closed response invariants. No transport, authentication, authorization, or PowerShell execution is introduced. **In progress.**
+Require mandatory JSON envelope fields during deserialization; add compatibility tests for canonical v1 property names, all stable outcome strings, numeric enum rejection, missing fields, and preservation of JSON value kinds. Keep strict unknown-field handling and fail-closed response invariants. No transport, authentication, authorization, or PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
