@@ -88,8 +88,9 @@ public static class ExecutionerProtocolJson
             InvalidOperationException or
             NullReferenceException)
         {
-            // Model constructors and mapping operations can reject malformed JSON
-            // values before the protocol validator runs. Normalize only known
+            // Model constructors and mapping operations can reject malformed JSON,
+            // including null required values and invalid nested model state, before
+            // the protocol validator runs. Normalize only known
             // data-shape failures at the wire boundary; parser JsonExceptions pass through.
             throw new JsonException("Protocol payload contains invalid field values.", exception);
         }
