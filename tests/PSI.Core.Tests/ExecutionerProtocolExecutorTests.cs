@@ -455,7 +455,7 @@ public class ExecutionerProtocolExecutorTests
         var nested = new string('[', ExecutionerProtocolJson.MaximumJsonDepth + 1) +
             "0" + new string(']', ExecutionerProtocolJson.MaximumJsonDepth + 1);
         var responseJson = """{"correlationId":"corr-response","outcome":"succeeded","output":""" +
-            JsonSerializer.Serialize(nested) + "}";
+            nested + "}";
         var transport = new StubTransport((_, _) => Task.FromResult(responseJson));
         var executor = new ExecutionerProtocolExecutor(transport, () => "corr-response");
 
