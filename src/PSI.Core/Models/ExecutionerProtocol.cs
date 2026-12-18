@@ -8,12 +8,12 @@ namespace PSI.Core.Models;
 public sealed class ExecutionerOperation
 {
     [JsonRequired]
-    public string CommandName { get; }
-    public string? ModuleName { get; }
+    public string CommandName { get; init; }
+    public string? ModuleName { get; init; }
     [JsonRequired]
-    public string ParameterSetName { get; }
+    public string ParameterSetName { get; init; }
     [JsonRequired]
-    public IReadOnlyDictionary<string, JsonElement> Arguments { get; }
+    public IReadOnlyDictionary<string, JsonElement> Arguments { get; init; }
 
     public ExecutionerOperation(
         string commandName,
