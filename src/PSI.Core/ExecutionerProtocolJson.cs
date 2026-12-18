@@ -15,6 +15,9 @@ public static class ExecutionerProtocolJson
     public const int MaximumPayloadBytes = 1_048_576;
     public const int MaximumJsonDepth = 32;
 
+    public const int MaximumErrorCodeLength = 128;
+    public const int MaximumErrorMessageLength = 1024;
+
     private static readonly JsonSerializerOptions Options = CreateOptions();
 
     public static string SerializeRequest(ExecutionerRequestEnvelope request)
@@ -131,6 +134,18 @@ public static class ExecutionerProtocolJson
 
         if (!Enum.IsDefined(response.Outcome))
             throw new JsonException("Response outcome is invalid.");
+
+        if (response.ErrorCode is not null &&
+            (string.IsNullOrWhiteSpace(response.ErrorCode) ||
+             response.ErrorCode.Length > MaximumErrorCodeLength ||
+             response.ErrorCode.Any(char.IsControl)))
+            throw new JsonException("Response error code is invalid.");
+
+        if (response.Error is not null &&
+            (string.IsNullOrWhiteSpace(response.Error) ||
+             response.Error.Length > MaximumErrorMessageLength ||
+             response.Error.Any(char.IsControl)))
+            throw new JsonException("Response error message is invalid.");
 
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
             (response.ErrorCode is not null || response.Error is not null))
