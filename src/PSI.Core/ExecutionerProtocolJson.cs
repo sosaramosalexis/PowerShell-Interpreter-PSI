@@ -26,6 +26,13 @@ public static class ExecutionerProtocolJson
     public static ExecutionerRequestEnvelope DeserializeRequest(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        RequireProperties(root, "protocolVersion", "correlationId", "operation");
+        if (root.GetProperty("operation").ValueKind == JsonValueKind.Object)
+            RequireProperties(root.GetProperty("operation"),
+                "commandName", "parameterSetName", "arguments");
+
         var request = JsonSerializer.Deserialize<ExecutionerRequestEnvelope>(json, Options)
             ?? throw new JsonException("Executioner request cannot be null.");
 
@@ -46,10 +53,25 @@ public static class ExecutionerProtocolJson
     public static ExecutionerResponseEnvelope DeserializeResponse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
+        using var document = JsonDocument.Parse(json);
+        RequireProperties(document.RootElement, "correlationId", "outcome");
+
         var response = JsonSerializer.Deserialize<ExecutionerResponseEnvelope>(json, Options)
             ?? throw new JsonException("Executioner response cannot be null.");
         ValidateResponse(response);
         return response;
+    }
+
+    private static void RequireProperties(JsonElement element, params string[] names)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Protocol object is invalid.");
+
+        foreach (var name in names)
+        {
+            if (!element.TryGetProperty(name, out _))
+                throw new JsonException($"Required protocol field '{name}' is missing.");
+        }
     }
 
     private static void ValidateResponse(ExecutionerResponseEnvelope response)
@@ -78,7 +100,7 @@ public static class ExecutionerProtocolJson
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = false,
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            WriteIndented = true
+            WriteIndented = false
         };
         options.Converters.Add(
             new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false));
