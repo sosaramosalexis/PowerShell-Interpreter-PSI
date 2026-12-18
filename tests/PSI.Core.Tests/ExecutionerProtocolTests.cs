@@ -373,4 +373,60 @@ public class ExecutionerProtocolTests
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
     }
 
+    [Theory]
+    [InlineData("bad\\nname")]
+    [InlineData("bad\\tname")]
+    [InlineData("   ")]
+    public void ProtocolRejectsArgumentNamesThatAreNotPrintable(string argumentName)
+    {
+        using var value = JsonDocument.Parse("1");
+        var operation = new ExecutionerOperation("Get-Service", null, "Name",
+            new Dictionary<string, JsonElement> { [argumentName] = value.RootElement.Clone() });
+        var result = ExecutionerProtocolValidator.Validate(
+            new ExecutionerRequestEnvelope(1, "corr", operation));
+
+        Assert.False(result.IsValid);
+        Assert.Equal("InvalidArgumentName", Assert.Single(result.Issues).Code);
+    }
+
+    [Fact]
+    public void ProtocolRejectsArgumentNamesThatDifferOnlyByCase()
+    {
+        using var value = JsonDocument.Parse("1");
+        var operation = new ExecutionerOperation("Get-Service", null, "Name",
+            new Dictionary<string, JsonElement>
+            {
+                ["Name"] = value.RootElement.Clone(),
+                ["name"] = value.RootElement.Clone()
+            });
+
+        var result = ExecutionerProtocolValidator.Validate(
+            new ExecutionerRequestEnvelope(1, "corr", operation));
+
+        Assert.False(result.IsValid);
+        Assert.Equal("DuplicateArgumentName", Assert.Single(result.Issues).Code);
+    }
+
+    [Fact]
+    public void RequestDeserializationRejectsCaseInsensitiveArgumentNameCollision()
+    {
+        const string json = """{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{"Name":"one","name":"two"}}}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Fact]
+    public void RequestSerializationRejectsCaseInsensitiveArgumentNameCollision()
+    {
+        using var value = JsonDocument.Parse("1");
+        var operation = new ExecutionerOperation("Get-Service", null, "Name",
+            new Dictionary<string, JsonElement>
+            {
+                ["Name"] = value.RootElement.Clone(),
+                ["name"] = value.RootElement.Clone()
+            });
+        var request = new ExecutionerRequestEnvelope(1, "corr", operation);
+
+        Assert.Throws<ArgumentException>(() => ExecutionerProtocolJson.SerializeRequest(request));
+    }
 }
