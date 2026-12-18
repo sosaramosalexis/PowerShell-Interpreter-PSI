@@ -479,4 +479,43 @@ public class ExecutionerProtocolTests
 
         Assert.Throws<ArgumentException>(() => ExecutionerProtocolJson.SerializeRequest(request));
     }
+
+    [Theory]
+    [InlineData("line\\nbreak")]
+    [InlineData("tab\\tcharacter")]
+    [InlineData("delete\\u007f")]
+    [InlineData("non-ascii café")]
+    [InlineData("emoji 😀")]
+    [InlineData("   ")]
+    public void ResponseRejectsNonPrintableAsciiErrorMessagesOnWriteAndRead(string error)
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr", ExecutionerOutcome.Failed, ErrorCode: "failed", Error: error);
+
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.SerializeResponse(response));
+
+        var json = JsonSerializer.Serialize(new
+        {
+            correlationId = "corr",
+            outcome = "failed",
+            errorCode = "failed",
+            error
+        });
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Fact]
+    public void ResponseAcceptsPrintableAsciiErrorMessageAtExactMaximumLength()
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr", ExecutionerOutcome.Failed,
+            ErrorCode: "failed",
+            Error: new string('!', ExecutionerProtocolJson.MaximumErrorMessageLength));
+
+        var json = ExecutionerProtocolJson.SerializeResponse(response);
+        Assert.Equal(response, ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
 }
