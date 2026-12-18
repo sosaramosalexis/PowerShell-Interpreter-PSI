@@ -1044,4 +1044,73 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(results[1].Error);
     }
 
+
+    [Fact]
+    public async Task ConcurrentMismatchedCorrelationFailsOnlyItsOwnRequestWhenResponsesCompleteOutOfOrder()
+    {
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseMismatchedResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-mismatched-caller")
+            {
+                await releaseMismatchedResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                // This response belongs to the peer, not to the request awaiting it.
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    "corr-independent-peer", ExecutionerOutcome.Succeeded,
+                    Output: "must-not-cross-request-boundary"));
+            }
+
+            if (request.CorrelationId == "corr-independent-peer")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "peer-owned-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-mismatched-caller",
+                2 => "corr-independent-peer",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var mismatchedTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var peerTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var peer = await peerTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(mismatchedTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.Succeeded, peer.Status);
+        Assert.Equal("peer-owned-output", peer.Output);
+        Assert.Null(peer.ErrorCode);
+        Assert.Null(peer.Error);
+
+        releaseMismatchedResponse.TrySetResult();
+        var mismatched = await mismatchedTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, mismatched.Status);
+        Assert.Equal("correlation_mismatch", mismatched.ErrorCode);
+        Assert.Equal("Execution failed.", mismatched.Error);
+        Assert.Null(mismatched.Output);
+        Assert.DoesNotContain("must-not-cross", mismatched.Output ?? string.Empty);
+    }
+
 }
