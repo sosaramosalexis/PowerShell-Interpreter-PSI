@@ -91,6 +91,35 @@ Produce a structured plan containing the intended operation, arguments, required
 
 Provide documented, versioned contracts for clients, tenant/identity connectors, and execution backends. Keep those contracts independent of any one host application.
 
+## Recommended first implementation milestone: PowerShell discovery
+
+The first implementation priority should be a reliable **local PowerShell capability discovery engine**. PSI should learn what is actually available in a selected PowerShell environment before attempting broad natural-language interpretation or live administrative execution.
+
+The initial discovery prototype should:
+
+1. Detect the PowerShell edition, version, executable, operating system, and runtime environment.
+2. Enumerate available commands using PowerShell's command-discovery facilities, including cmdlets, functions, aliases, scripts, and applications where appropriate.
+3. Enumerate installed and discoverable modules, recording module name, version, path, source, and compatibility metadata where available.
+4. Capture command metadata, including command type, module ownership, parameter sets, parameter names, aliases, mandatory status, accepted types, and help/synopsis information where available.
+5. Preserve provenance and distinguish commands that are installed locally from commands that are merely documented or discovered from an external index.
+6. Export normalized records to a versioned machine-readable format, initially JSON.
+7. Support repeatable scans and catalog refreshes without executing administrative operations.
+8. Report discovery errors and incomplete metadata explicitly rather than silently treating partial results as complete.
+
+### Initial deliverables
+
+- A PowerShell discovery script or module that can inspect a selected local runtime.
+- A documented JSON schema for discovered modules and commands.
+- A sample catalog generated from a clean, reproducible test environment.
+- Tests for missing modules, duplicate command names, multiple module versions, incomplete help metadata, and platform/runtime differences.
+- A short report showing what was discovered, what could not be discovered, and the environment used.
+
+### Scope boundaries for the first milestone
+
+Do not connect to a live tenant, acquire tenant credentials, or execute administrative changes in this milestone. Do not build arbitrary script execution or an AI agent yet. The first goal is trustworthy discovery and catalog data.
+
+This milestone creates the factual foundation for later deterministic request resolution, parameter validation, tenant/identity integration, and a separately controlled Executioner.
+
 ## Security principles
 
 - **Separation of concerns:** interpretation, identity, authorization, and execution are separate responsibilities.
