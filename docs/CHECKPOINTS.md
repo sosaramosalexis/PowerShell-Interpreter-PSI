@@ -73,3 +73,7 @@ Bound request and response JSON payloads to 1 MiB measured in UTF-8 bytes and li
 
 ## 23 — Protocol semantic field limits
 Bound protocol-controlled semantic fields independently of the overall JSON payload limit: command, module, parameter-set, and argument names; argument count; and response error metadata. Apply the same validation to inbound and outbound messages, fail closed with stable validation errors, and add boundary tests for exact-limit acceptance and over-limit rejection. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 24 — Canonical argument-name handling
+Ensure argument names obey the same printable-name constraints as other operation identifiers and reject case-insensitive collisions before constructing the immutable operation snapshot. Apply consistent rejection to direct model construction, request validation, JSON deserialization, and serialization. Add regression tests for control characters, whitespace-only names, and case variants that would otherwise collide in the case-insensitive argument dictionary. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
