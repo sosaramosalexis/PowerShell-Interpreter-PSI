@@ -325,7 +325,7 @@ public class ExecutionerProtocolExecutorTests
         var invalidOperations = new[]
         {
             new ValidatedOperation(" ", null, "Name", new Dictionary<string, JsonElement>()),
-            new ValidatedOperation("Get-Service", "bad\\nmodule", "Name", new Dictionary<string, JsonElement>()),
+            new ValidatedOperation("Get-Service", "bad\nmodule", "Name", new Dictionary<string, JsonElement>()),
             new ValidatedOperation("Get-Service", null,
                 new string('x', ExecutionerProtocolValidator.MaximumOperationNameLength + 1),
                 new Dictionary<string, JsonElement>())
@@ -349,7 +349,7 @@ public class ExecutionerProtocolExecutorTests
     {
         using var value = JsonDocument.Parse("1");
         var operation = new ValidatedOperation("Get-Service", null, "Name",
-            new Dictionary<string, JsonElement> { ["bad\\tname"] = value.RootElement });
+            new Dictionary<string, JsonElement> { ["bad\tname"] = value.RootElement });
         var transport = new StubTransport((_, _) => Task.FromResult("{}"));
         var executor = new ExecutionerProtocolExecutor(transport, () => "corr-outbound");
 
