@@ -65,14 +65,11 @@ Require mandatory JSON envelope fields during deserialization; add compatibility
 ## 20 — Transport-neutral Executioner protocol adapter
 Introduce an `IOperationExecutor` adapter that converts an immutable validated operation into the versioned JSON request, exchanges it through an injected transport interface, and validates the correlated response before mapping stable outcomes. Normalize transport/protocol failures, suppress remote diagnostics, and propagate caller cancellation. Tests use a fake transport only. No concrete network/process transport, authentication provider, tenant connector, or live PowerShell execution is included. **Completed; CI passed on Ubuntu and Windows.**
 
-
 ## 21 — Duplicate-property rejection in protocol JSON
 Reject duplicate JSON member names at every nesting depth before request or response deserialization. This prevents ambiguous payload interpretation across parsers and transports, including duplicates inside typed operation arguments. Add request and response regression tests. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
 
-
 ## 22 — Executioner protocol resource bounds
-Bound request and response JSON payloads to 1 MiB measured in UTF-8 bytes and limit JSON nesting depth to 32 for both inbound parsing and outbound serialization. Reject oversized payloads before parsing and enforce the same limits when writing protocol messages. Add regression tests for oversized requests/responses, excessive nesting, and oversized serialized output. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
-
+Bound request and response JSON payloads to 1 MiB measured in UTF-8 bytes and limit JSON nesting depth to 32 for both inbound parsing and outbound serialization. Reject oversized payloads before parsing and enforce the same limits when writing protocol messages. Add regression tests for oversized requests/responses, excessive nesting, and oversized serialized output. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows (including nesting-depth regression fix).**
 
 ## 23 — Protocol semantic field limits
-Bound protocol-controlled semantic fields independently of the overall JSON payload limit: command, module, parameter-set, and argument names; argument count; and response error metadata. Apply the same validation to inbound and outbound messages, fail closed with stable validation errors, and add boundary tests for exact-limit acceptance and over-limit rejection. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
+Bound protocol-controlled semantic fields independently of the overall JSON payload limit: command, module, parameter-set, and argument names; argument count; and response error metadata. Apply the same validation to inbound and outbound messages, fail closed with stable validation errors, and add boundary tests for exact-limit acceptance and over-limit rejection. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
