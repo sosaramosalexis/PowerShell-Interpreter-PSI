@@ -481,9 +481,9 @@ public class ExecutionerProtocolTests
     }
 
     [Theory]
-    [InlineData("line\\nbreak")]
-    [InlineData("tab\\tcharacter")]
-    [InlineData("delete\\u007f")]
+    [InlineData("line\nbreak")]
+    [InlineData("tab\tcharacter")]
+    [InlineData("delete\u007f")]
     [InlineData("non-ascii café")]
     [InlineData("emoji 😀")]
     [InlineData("   ")]
