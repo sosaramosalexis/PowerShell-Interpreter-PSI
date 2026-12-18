@@ -207,7 +207,7 @@ public static class ExecutionerProtocolJson
         if (response.Output is not null &&
             (response.Output.Length > MaximumOutputLength ||
              response.Output.Any(character =>
-                 char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t'))))
+                 char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
             throw new JsonException("Response output exceeds its safe content limits.");
 
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
