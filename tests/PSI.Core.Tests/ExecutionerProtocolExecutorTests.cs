@@ -1381,4 +1381,73 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(success.Error);
     }
 
+
+    [Fact]
+    public async Task ConcurrentFailureMetadataRemainsIsolatedFromSuccessfulResponseUnderReversedCompletion()
+    {
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSuccessResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-delayed-success")
+            {
+                await releaseSuccessResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "only-success-caller-output"));
+            }
+
+            if (request.CorrelationId == "corr-fast-failure")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Failed,
+                    ErrorCode: "remote_failure", Error: "Sensitive remote host and diagnostic detail."));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-delayed-success",
+                2 => "corr-fast-failure",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var successTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var failureTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var failure = await failureTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(successTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.Failed, failure.Status);
+        Assert.Equal("execution_failed", failure.ErrorCode);
+        Assert.Equal("Execution failed.", failure.Error);
+        Assert.Null(failure.Output);
+        Assert.DoesNotContain("Sensitive", failure.Error ?? string.Empty);
+        Assert.DoesNotContain("remote host", failure.Error ?? string.Empty);
+
+        releaseSuccessResponse.TrySetResult();
+        var success = await successTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, success.Status);
+        Assert.Equal("only-success-caller-output", success.Output);
+        Assert.Null(success.ErrorCode);
+        Assert.Null(success.Error);
+    }
+
 }
