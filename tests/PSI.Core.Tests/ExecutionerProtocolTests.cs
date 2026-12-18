@@ -107,4 +107,80 @@ public class ExecutionerProtocolTests
         Assert.DoesNotContain("Target", propertyNames);
         Assert.DoesNotContain("TenantId", propertyNames);
     }
+    [Fact]
+    public void RequestJsonRoundTripPreservesTypedArgumentsAndUsesCamelCase()
+    {
+        using var document = JsonDocument.Parse("""{"serviceName":"Spooler","enabled":true,"retryCount":3}""");
+        var arguments = document.RootElement.EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value.Clone());
+        var operation = new ExecutionerOperation(
+            "Get-Service", "Microsoft.PowerShell.Management", "Name", arguments);
+        var request = new ExecutionerRequestEnvelope(1, "corr-json-1", operation);
+
+        var json = ExecutionerProtocolJson.SerializeRequest(request);
+        var restored = ExecutionerProtocolJson.DeserializeRequest(json);
+
+        Assert.Contains("\"protocolVersion\"", json);
+        Assert.Contains("\"correlationId\"", json);
+        Assert.Equal(1, restored.ProtocolVersion);
+        Assert.Equal("corr-json-1", restored.CorrelationId);
+        Assert.Equal("Spooler", restored.Operation.Arguments["serviceName"].GetString());
+        Assert.True(restored.Operation.Arguments["enabled"].GetBoolean());
+        Assert.Equal(3, restored.Operation.Arguments["retryCount"].GetInt32());
+    }
+
+    [Fact]
+    public void RequestSerializationRejectsInvalidEnvelope()
+    {
+        var request = new ExecutionerRequestEnvelope(99, "corr", ValidOperation());
+
+        Assert.Throws<ArgumentException>(() => ExecutionerProtocolJson.SerializeRequest(request));
+    }
+
+    [Theory]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}},"callerId":"spoofed"}""")]
+    [InlineData("""{"protocolVersion":2,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"bad\nvalue","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""")]
+    public void RequestDeserializationRejectsUnknownOrInvalidEnvelope(string json)
+    {
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
+    [Fact]
+    public void ResponseJsonRoundTripUsesStableSnakeCaseOutcome()
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr-response", ExecutionerOutcome.AuthorizationDenied,
+            ErrorCode: "authorization_denied", Error: "Operation was not permitted.");
+
+        var json = ExecutionerProtocolJson.SerializeResponse(response);
+        var restored = ExecutionerProtocolJson.DeserializeResponse(json);
+
+        Assert.Contains("\"authorization_denied\"", json);
+        Assert.Equal(response, restored);
+    }
+
+    [Fact]
+    public void ResponseDeserializationRejectsUnknownOutcomeAndUnsafeOutputOnFailure()
+    {
+        const string unknownOutcome =
+            """{"correlationId":"corr","outcome":"unknown_state","output":null,"errorCode":null,"error":null}""";
+        const string failedWithOutput =
+            """{"correlationId":"corr","outcome":"failed","output":"sensitive","errorCode":"failed","error":"failed"}""";
+
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(unknownOutcome));
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(failedWithOutput));
+    }
+
+    [Fact]
+    public void SuccessfulResponseCannotContainErrorFields()
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr", ExecutionerOutcome.Succeeded, ErrorCode: "unexpected");
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
+    }
+
 }
