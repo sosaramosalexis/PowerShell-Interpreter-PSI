@@ -67,4 +67,4 @@ Introduce an `IOperationExecutor` adapter that converts an immutable validated o
 
 
 ## 21 — Duplicate-property rejection in protocol JSON
-Reject duplicate JSON member names at every nesting depth before request or response deserialization. This prevents ambiguous payload interpretation across parsers and transports, including duplicates inside typed operation arguments. Add request and response regression tests. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
+Reject duplicate JSON member names at every nesting depth before request or response deserialization. This prevents ambiguous payload interpretation across parsers and transports, including duplicates inside typed operation arguments. Add request and response regression tests. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
