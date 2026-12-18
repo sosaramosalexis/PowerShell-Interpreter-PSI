@@ -45,7 +45,7 @@ Cancellation is a transport/runtime cancellation signal, not a successful respon
 
 ## JSON wire format (version 1)
 
-The PSI implementation serializes request and response envelopes as UTF-8-compatible JSON text using camelCase property names. Outcome values are stable snake_case strings (for example, `authorization_denied`); numeric enum values are not accepted. Unknown JSON properties are rejected to prevent silently accepting caller-supplied fields such as identity or target claims. Request deserialization validates the protocol version, correlation ID, and required operation fields before returning the envelope. Response deserialization validates its correlation ID and outcome, rejects error fields on successful outcomes, and rejects output on non-success outcomes. JSON parsing and validation do not authenticate, authorize, or execute the operation.
+The PSI implementation serializes request and response envelopes as UTF-8-compatible JSON text using camelCase property names. Outcome values are stable snake_case strings (for example, `authorization_denied`); numeric enum values are not accepted. Unknown JSON properties and duplicate property names at any nesting depth are rejected to prevent parser-dependent interpretations or silently accepting caller-supplied fields such as identity or target claims. Request deserialization validates the protocol version, correlation ID, and required operation fields before returning the envelope. Response deserialization validates its correlation ID and outcome, rejects error fields on successful outcomes, and rejects output on non-success outcomes. JSON parsing and validation do not authenticate, authorize, or execute the operation.
 
 ## Required enforcement sequence
 
