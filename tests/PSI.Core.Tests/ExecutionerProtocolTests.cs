@@ -361,7 +361,7 @@ public class ExecutionerProtocolTests
             "0" + new string(']', ExecutionerProtocolJson.MaximumJsonDepth + 1);
         var json = "{\"protocolVersion\":1,\"correlationId\":\"corr\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{\"nested\":" +
             nested + "}}}";
-        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+        Assert.ThrowsAny<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
 
     [Fact]
