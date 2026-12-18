@@ -83,10 +83,14 @@ public static class ExecutionerProtocolJson
             return JsonSerializer.Deserialize<T>(json, Options)
                 ?? throw new JsonException("Protocol payload cannot be null.");
         }
-        catch (ArgumentException exception)
+        catch (Exception exception) when (
+            exception is ArgumentException or
+            InvalidOperationException or
+            NullReferenceException)
         {
-            // Model constructors may reject invalid JSON field values before the
-            // protocol validator runs. Normalize those failures at the wire boundary.
+            // Model constructors and mapping operations can reject malformed JSON
+            // values before the protocol validator runs. Normalize only known
+            // data-shape failures at the wire boundary; parser JsonExceptions pass through.
             throw new JsonException("Protocol payload contains invalid field values.", exception);
         }
     }
