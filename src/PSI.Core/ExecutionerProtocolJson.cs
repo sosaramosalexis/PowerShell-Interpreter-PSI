@@ -17,6 +17,7 @@ public static class ExecutionerProtocolJson
 
     public const int MaximumErrorCodeLength = 128;
     public const int MaximumErrorMessageLength = 1024;
+    public const int MaximumOutputLength = 262_144;
 
     private static readonly JsonSerializerOptions Options = CreateOptions();
 
@@ -147,6 +148,12 @@ public static class ExecutionerProtocolJson
              response.Error.Length > MaximumErrorMessageLength ||
              response.Error.Any(character => character is < ' ' or > '~')))
             throw new JsonException("Response error message must contain printable ASCII characters only.");
+
+        if (response.Output is not null &&
+            (response.Output.Length > MaximumOutputLength ||
+             response.Output.Any(character =>
+                 char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t'))))
+            throw new JsonException("Response output exceeds its safe content limits.");
 
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
             (response.ErrorCode is not null || response.Error is not null))
