@@ -1,0 +1,136 @@
+# PowerShell Interpreter (PSI)
+
+**PowerShell Interpreter (PSI)** is an independent, open-source project for discovering, cataloging, understanding, and preparing PowerShell capabilities for controlled execution.
+
+PSI is intended to sit between a user-facing interface or automation client and an execution layer. It helps a client understand what PowerShell operations are available, what inputs they require, what dependencies and permissions may apply, and how a request can be represented as a structured operation.
+
+PSI is not tied to a particular application, tenant, identity provider, execution service, or user interface.
+
+## Project goals
+
+- Build a broad, extensible knowledge layer for the PowerShell ecosystem.
+- Discover PowerShell commands, functions, modules, parameters, types, and metadata from available installations and sources.
+- Normalize discovered capabilities into searchable, machine-readable records.
+- Translate requests into structured intents and operation plans.
+- Validate operation names, arguments, types, dependencies, and compatibility before execution is requested.
+- Expose stable interfaces that different clients, tenant connectors, and execution backends can integrate with.
+- Keep interpretation separate from identity, authorization, and execution.
+
+## What PSI is — and is not
+
+PSI is a capability-discovery and interpretation layer around PowerShell. It does not replace the PowerShell language parser, engine, host, or runtime. Actual PowerShell semantics and command execution remain the responsibility of the PowerShell runtime.
+
+PSI should aim for comprehensive coverage through discovery and extensible catalogs rather than attempting to hard-code or bundle every command in existence. The available command surface depends on the PowerShell edition/version, operating system, installed modules, module versions, and the sources configured for discovery.
+
+PSI does not automatically grant access to a tenant or make an operation permissible. Knowing that a command exists is not authorization to run it.
+
+## Conceptual flow
+
+```text
+User / Client / Agent
+        |
+        v
+PowerShell Interpreter (PSI)
+  - request interpretation
+  - capability discovery and catalog
+  - parameter and type validation
+  - operation-plan generation
+        |
+        +--------------------+
+        |                    |
+        v                    v
+Tenant / Identity        Executioner
+Connector               - policy enforcement
+- tenant context        - approval gates
+- identity context      - execution controls
+- available scopes      - audit boundary
+        |                    |
+        +---------+----------+
+                  |
+                  v
+          PowerShell Runtime
+                  |
+                  v
+       PowerShell modules / providers
+                  |
+                  v
+    Microsoft Graph, Entra, Exchange,
+    Azure, Active Directory, and others
+```
+
+The diagram describes integration boundaries, not a requirement that every deployment use the same products. A deployment may provide different identity connectors, executioners, providers, and PowerShell runtimes.
+
+## Core responsibilities
+
+### 1. Capability discovery
+
+Discover commands and metadata from configured PowerShell installations and module sources. Capture, where available:
+
+- Command name, command type, and module.
+- Module name, version, source, and compatibility information.
+- Parameters, parameter sets, aliases, mandatory status, and accepted types.
+- Help and synopsis metadata.
+- Required modules and other declared dependencies.
+- Platform and PowerShell-version constraints.
+
+Discovery must distinguish locally installed capabilities from remotely documented or otherwise indexed capabilities. A catalog entry does not imply that the command is installed or executable in the current environment.
+
+### 2. Capability catalog
+
+Normalize discovered metadata into versioned, searchable records. Preserve source and discovery timestamps so consumers can determine where a capability came from and whether it is available in the current runtime.
+
+### 3. Request interpretation
+
+Resolve a user or client request into a structured intent. Interpretation may use deterministic matching, aliases, metadata, and optionally an AI-assisted resolver. Any AI-produced result is an untrusted proposal until PSI validates it against the catalog and the caller's policy.
+
+### 4. Operation planning and validation
+
+Produce a structured plan containing the intended operation, arguments, required capabilities, dependencies, target context, and risk/approval metadata. Validate structure and parameter types before handing the plan to an execution layer.
+
+### 5. Integration contracts
+
+Provide documented, versioned contracts for clients, tenant/identity connectors, and execution backends. Keep those contracts independent of any one host application.
+
+## Security principles
+
+- **Separation of concerns:** interpretation, identity, authorization, and execution are separate responsibilities.
+- **Deny by default:** an unknown, invalid, or unauthorized operation must not be executed.
+- **No implicit shell access:** interpreting a request must not silently become unrestricted script or shell execution.
+- **Explicit authorization:** the execution layer enforces caller identity, tenant context, roles/scopes, policy, and approval requirements.
+- **Least privilege:** connectors and execution services receive only the permissions needed for their configured operations.
+- **Auditable handoff:** operation plans and execution outcomes should carry correlation identifiers and sufficient metadata for audit.
+- **Secret hygiene:** credentials, tokens, certificates, and tenant secrets must not be stored in the capability catalog or emitted in logs.
+- **Safe failure:** missing metadata, unavailable modules, policy errors, and validation failures must stop the operation rather than bypass controls.
+
+PSI can describe the permissions a command appears to require, but it cannot independently prove that a caller is authorized. The identity and execution layers must make that decision.
+
+## Extensibility
+
+PSI should support providers and adapters for different PowerShell environments and administrative ecosystems, including (where installed, licensed, and configured):
+
+- PowerShell built-in commands and modules.
+- Microsoft Graph PowerShell SDK.
+- Microsoft Entra and Microsoft 365 administration modules.
+- Exchange Online PowerShell.
+- Azure PowerShell.
+- Active Directory PowerShell.
+- Community and organization-specific modules.
+- Custom functions and scripts exposed through explicitly registered capability definitions.
+
+The list is illustrative, not a promise that every module is bundled, supported, or available in every environment.
+
+## Runtime and cost model
+
+The core discovery, catalog, matching, and validation functions should be usable locally without requiring a paid AI API. Optional AI-assisted interpretation must remain replaceable and must never be required for deterministic operations.
+
+Actual runtime requirements and resource consumption depend on the installed PowerShell environment, module set, catalog size, and deployment model.
+
+## Project status
+
+This repository establishes the project's purpose, boundaries, and intended architecture. It does not claim that the complete catalog, discovery engine, interpreter, connectors, execution adapters, or security controls have already been implemented.
+
+Implementation status, supported versions, installation instructions, and tested integrations should be updated as they become available.
+
+## License
+
+No license has been declared yet. Until a license file is added, the repository being public does not by itself grant general permission to reuse, modify, or redistribute its contents. Choose and add an explicit open-source license before advertising PSI as licensed for unrestricted community reuse.
