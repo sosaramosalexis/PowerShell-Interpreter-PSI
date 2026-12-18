@@ -28,18 +28,22 @@ public static class ExecutionerProtocolValidator
         if (request.Operation is null)
             return Invalid("OperationRequired", "A structured operation is required.");
 
+        if (string.IsNullOrWhiteSpace(request.Operation.CommandName))
+            return Invalid("CommandNameRequired", "A command name is required.");
         if (!HasValidName(request.Operation.CommandName))
             return Invalid("CommandNameInvalid",
-                "A command name of at most 256 non-whitespace characters is required.");
+                "A command name must contain at most 256 printable characters.");
 
         if (request.Operation.ModuleName is not null &&
             !HasValidName(request.Operation.ModuleName))
             return Invalid("ModuleNameInvalid",
                 "A module name must be non-empty when provided and at most 256 characters.");
 
+        if (string.IsNullOrWhiteSpace(request.Operation.ParameterSetName))
+            return Invalid("ParameterSetRequired", "A parameter set name is required.");
         if (!HasValidName(request.Operation.ParameterSetName))
             return Invalid("ParameterSetInvalid",
-                "A parameter set name of at most 256 non-whitespace characters is required.");
+                "A parameter set name must contain at most 256 printable characters.");
 
         if (request.Operation.Arguments is null)
             return Invalid("ArgumentsRequired", "Operation arguments must be provided.");
