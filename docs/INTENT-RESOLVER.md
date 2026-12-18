@@ -16,20 +16,29 @@ The resolver returns one of three outcomes:
 
 The pipeline forwards the original request to the injected resolver, then validates every proposal. A resolver cannot add task IDs, inputs, PowerShell parameters, or commands outside the curated definitions. Unknown tasks, unexpected inputs, invalid types, and missing discovered capabilities are rejected by the planner.
 
-## Replaceable implementation
+## OpenAI-compatible provider adapter
 
-`ITaskIntentResolver` is an integration boundary, not an NLP implementation. A future model-backed resolver can be injected without changing the task planner. It should use task descriptions, input definitions, platform context, and available capability metadata to identify the best candidate; it must not generate executable PowerShell scripts.
+`OpenAiCompatibleTaskIntentResolver` implements the resolver boundary using a chat-completions-compatible endpoint with JSON-object output. It is provider-neutral at the HTTP protocol level and can target a hosted provider or a local model server.
 
-The current repository includes the interface and a tested pipeline with stub resolvers. It does **not** yet include a production model provider, embeddings, a phrase-alias dictionary, an HTTP endpoint, or an OpenCode connection. Natural-language understanding is therefore not yet active end-to-end.
+Configuration is supplied by the host application:
 
-## Safety boundaries
+- An absolute HTTPS endpoint, or HTTP bound to loopback only.
+- A model identifier.
+- An optional API key, supplied to the adapter as a bearer token.
+- A host-managed `HttpClient` with its own timeout and lifetime policy.
+
+Do not commit API keys or place them in request text, task catalogs, logs, or model output. Prefer a local model endpoint when administrative request text should not leave the administrator's environment. When using a hosted provider, administrators must approve the provider's data-handling terms before sending requests; user identifiers and other request content may be disclosed to that provider.
+
+The adapter asks for a constrained JSON response and returns only a candidate task proposal, clarification, or unsupported result. It does not construct or execute PowerShell. Provider errors are surfaced to the host; the host must convert them into a safe client-facing failure without exposing provider diagnostics or credentials. The response body is limited to 64 KiB and JSON nesting to 16 levels.
+
+## Trust boundaries
 
 - Resolver output is untrusted.
-- The task planner remains the authority for whether a proposed task and its inputs are structurally valid.
+- The task planner remains authoritative for task IDs, declared inputs, types, capability mappings, and operation validation.
 - A valid plan is not authorization and does not grant tenant access.
-- The pipeline does not connect to a tenant, authenticate, authorize, execute PowerShell, or emit Reporter audit events.
+- The resolver does not authenticate, authorize, connect to a tenant, execute PowerShell, or emit Reporter audit events.
 - Executioner must independently authenticate the caller, enforce permissions and policy, and authorize the operation before any future execution.
 
-## Next integration work
+## Current limitations
 
-Implement and evaluate a model-backed resolver behind `ITaskIntentResolver`. Use a test set of natural-language paraphrases, missing-entity requests, ambiguous requests, and unsupported administrative tasks. Measure task accuracy, clarification quality, false-positive planning, tokens, turns, and tool round trips. Only after that should the versioned OpenCode contract be exposed through a real local transport.
+The repository now contains an HTTP adapter, but no provider endpoint, model, API key, or host registration is configured. CI tests use a fake HTTP handler; they prove request construction and response parsing, not connectivity to a real model or natural-language accuracy. A real provider integration must be configured and evaluated with a representative paraphrase/ambiguity test set before being described as production-ready.
