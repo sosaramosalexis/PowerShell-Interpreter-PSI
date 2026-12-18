@@ -72,3 +72,7 @@ Reject duplicate JSON member names at every nesting depth before request or resp
 
 ## 22 — Executioner protocol resource bounds
 Bound request and response JSON payloads to 1 MiB measured in UTF-8 bytes and limit JSON nesting depth to 32 for both inbound parsing and outbound serialization. Reject oversized payloads before parsing and enforce the same limits when writing protocol messages. Add regression tests for oversized requests/responses, excessive nesting, and oversized serialized output. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
+
+
+## 23 — Protocol semantic field limits
+Bound protocol-controlled semantic fields independently of the overall JSON payload limit: command, module, parameter-set, and argument names; argument count; and response error metadata. Apply the same validation to inbound and outbound messages, fail closed with stable validation errors, and add boundary tests for exact-limit acceptance and over-limit rejection. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
