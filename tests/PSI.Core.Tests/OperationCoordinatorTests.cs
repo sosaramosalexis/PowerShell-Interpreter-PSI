@@ -79,4 +79,74 @@ public class OperationCoordinatorTests
             coordinator.RunAsync(Operation(), "caller", new CancellationToken(true)));
         Assert.Equal(0, executor.Calls);
     }
+
+    [Fact]
+    public async Task SameOperationInstanceCannotBeSubmittedTwice()
+    {
+        var operation = Operation();
+        var executor = new Executor();
+        var coordinator = new OperationCoordinator(
+            new Authorizer(() => new(AuthorizationDecision.Allowed, "test")), executor);
+
+        var first = await coordinator.RunAsync(operation, "caller");
+        var second = await coordinator.RunAsync(operation, "caller");
+
+        Assert.True(first.Succeeded);
+        Assert.False(second.Succeeded);
+        Assert.Contains("already been submitted", second.Error);
+        Assert.Equal(1, executor.Calls);
+    }
+
+    [Fact]
+    public async Task ConcurrentSubmissionsOfSameOperationExecuteAtMostOnce()
+    {
+        var operation = Operation();
+        var executor = new Executor();
+        var coordinator = new OperationCoordinator(
+            new Authorizer(() => new(AuthorizationDecision.Allowed, "test")), executor);
+
+        var results = await Task.WhenAll(
+            coordinator.RunAsync(operation, "caller"),
+            coordinator.RunAsync(operation, "caller"));
+
+        Assert.Single(results.Where(result => result.Succeeded));
+        Assert.Single(results.Where(result => !result.Succeeded));
+        Assert.Equal(1, executor.Calls);
+    }
+
+    [Fact]
+    public async Task CancellationDuringExecutionIsForwardedToExecutor()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var executor = new CancellableExecutor();
+        var coordinator = new OperationCoordinator(
+            new Authorizer(() => new(AuthorizationDecision.Allowed, "test")), executor);
+
+        var execution = coordinator.RunAsync(Operation(), "caller", cancellation.Token);
+        await executor.Started.Task;
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => execution);
+        Assert.Equal(cancellation.Token, executor.ReceivedToken);
+        Assert.Equal(1, executor.Calls);
+    }
+
+    private sealed class CancellableExecutor : IOperationExecutor
+    {
+        public TaskCompletionSource<bool> Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls { get; private set; }
+        public CancellationToken ReceivedToken { get; private set; }
+
+        public async Task<ExecutionResult> ExecuteAsync(
+            ValidatedOperation operation, CancellationToken cancellationToken)
+        {
+            Calls++;
+            ReceivedToken = cancellationToken;
+            Started.TrySetResult(true);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new ExecutionResult(true, "unexpected", null);
+        }
+    }
+
 }
