@@ -187,6 +187,58 @@ public class ExecutionerProtocolExecutorTests
     }
 
     [Fact]
+    public async Task ThrowingCorrelationIdFactoryFailsClosedWithoutExposingDiagnostics()
+    {
+        var transport = new StubTransport((_, _) =>
+            Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => throw new InvalidOperationException("Sensitive correlation factory detail."));
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Equal("Execution failed.", result.Error);
+        Assert.DoesNotContain("Sensitive", result.Error ?? string.Empty);
+        Assert.Null(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task UnrelatedCorrelationFactoryCancellationFailsClosed()
+    {
+        var transport = new StubTransport((_, _) =>
+            Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => throw new OperationCanceledException("Factory-local cancellation detail."));
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Null(transport.RequestJson);
+    }
+
+    [Fact]
+    public async Task CallerCancellationWinsWhenCorrelationFactoryFails()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var transport = new StubTransport((_, _) =>
+            Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(transport, () =>
+        {
+            cancellation.Cancel();
+            throw new InvalidOperationException("Concurrent factory failure detail.");
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            executor.ExecuteAsync(Operation(), cancellation.Token));
+
+        Assert.Null(transport.RequestJson);
+    }
+
+    [Fact]
     public async Task InvalidCorrelationIdNeverReachesTransport()
     {
         var transport = new StubTransport((_, _) =>
