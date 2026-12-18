@@ -80,4 +80,7 @@ Ensure argument names obey the same printable-name constraints as other operatio
 
 
 ## 25 — Stable response error-code invariants
-Require every non-success Executioner response to carry a bounded, non-empty stable error code using a conservative machine-readable character set. Keep success responses free of error metadata, validate the same rules for inbound and outbound responses, and add boundary and malformed-code regression tests. This makes error handling predictable for clients without exposing diagnostics. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
+Require every non-success Executioner response to carry a bounded, non-empty stable error code using a conservative machine-readable character set. Keep success responses free of error metadata, validate the same rules for inbound and outbound responses, and add boundary and malformed-code regression tests. This makes error handling predictable for clients without exposing diagnostics. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+## 26 — Safe response error-message invariants
+Require non-success response messages to be present when required by the protocol, bounded, non-empty, and composed only of safe printable characters. Keep success responses free of error metadata, apply identical inbound/outbound validation, and add exact-boundary and malformed-message regression tests. Preserve stable error codes and avoid exposing exception, transport, or adapter diagnostics. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
