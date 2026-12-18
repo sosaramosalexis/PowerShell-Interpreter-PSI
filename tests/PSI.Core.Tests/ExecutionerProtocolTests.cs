@@ -183,4 +183,76 @@ public class ExecutionerProtocolTests
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
     }
 
+
+    [Fact]
+    public void RequestJsonRoundTripPreservesAllJsonValueKinds()
+    {
+        const string fixture = """{"protocolVersion":1,"correlationId":"corr-values","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{"text":"hello","enabled":true,"count":42,"nothing":null,"items":[1,"two"],"metadata":{"source":"fixture"}}}}""";
+
+        var request = ExecutionerProtocolJson.DeserializeRequest(fixture);
+        var arguments = request.Operation.Arguments;
+
+        Assert.Equal("hello", arguments["text"].GetString());
+        Assert.True(arguments["enabled"].GetBoolean());
+        Assert.Equal(42, arguments["count"].GetInt32());
+        Assert.Equal(JsonValueKind.Null, arguments["nothing"].ValueKind);
+        Assert.Equal(JsonValueKind.Array, arguments["items"].ValueKind);
+        Assert.Equal(JsonValueKind.Object, arguments["metadata"].ValueKind);
+
+        using var original = JsonDocument.Parse(fixture);
+        using var serialized = JsonDocument.Parse(
+            ExecutionerProtocolJson.SerializeRequest(request));
+        Assert.Equal(original.RootElement.GetProperty("operation").GetProperty("arguments").GetRawText(),
+            serialized.RootElement.GetProperty("operation").GetProperty("arguments").GetRawText());
+    }
+
+    [Theory]
+    [InlineData("""{"correlationId":"corr","outcome":"failed"}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","parameterSetName":"Name","arguments":{}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name"}}""")]
+    public void JsonDeserializationRejectsMissingRequiredFields(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+        {
+            if (json.Contains("\\"outcome\\""))
+                ExecutionerProtocolJson.DeserializeResponse(json);
+            else
+                ExecutionerProtocolJson.DeserializeRequest(json);
+        });
+    }
+
+    [Theory]
+    [InlineData(ExecutionerOutcome.Succeeded, "succeeded")]
+    [InlineData(ExecutionerOutcome.AuthorizationDenied, "authorization_denied")]
+    [InlineData(ExecutionerOutcome.SubmissionRejected, "submission_rejected")]
+    [InlineData(ExecutionerOutcome.Failed, "failed")]
+    public void EveryResponseOutcomeUsesItsStableWireName(
+        ExecutionerOutcome outcome, string wireName)
+    {
+        var response = new ExecutionerResponseEnvelope(
+            "corr-enum", outcome,
+            ErrorCode: outcome == ExecutionerOutcome.Succeeded ? null : "safe_error",
+            Error: outcome == ExecutionerOutcome.Succeeded ? null : "Safe error.");
+
+        var json = ExecutionerProtocolJson.SerializeResponse(response);
+        Assert.Contains($"\"outcome\": \"{wireName}\"", json);
+        Assert.Equal(outcome, ExecutionerProtocolJson.DeserializeResponse(json).Outcome);
+    }
+
+    [Fact]
+    public void ResponseJsonRejectsNumericEnumValues()
+    {
+        const string json = """{"correlationId":"corr","outcome":0}""";
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+    [Fact]
+    public void JsonDeserializationRejectsCaseChangedPropertyNames()
+    {
+        const string json = """{"ProtocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+    }
+
 }
