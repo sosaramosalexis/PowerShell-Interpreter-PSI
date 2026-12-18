@@ -39,4 +39,7 @@ Wrap an authorization policy with an exact scalar JSON argument allow-list. Miss
 Prepare immutable parameter values for a future adapter without constructing scripts or invoking PowerShell. Supports strings, booleans, null and signed 64-bit integers; rejects other values. **Completed; CI passed.**
 
 ## 12 — Authorization audit contract
-Add an optional audit wrapper and sink contract for authorization decisions. Argument values are excluded; sink failures propagate before execution. No persistent sink or live executor is configured. **Implemented; CI pending.**
+Add an optional audit wrapper and sink contract for authorization decisions. Argument values are excluded; sink failures propagate before execution. No persistent sink or live executor is configured. **Completed; CI passed.**
+
+## 13 — End-to-end authorization pipeline tests
+Exercise catalog validation, explicit caller/command grants, exact scalar argument restrictions, audit recording, and the injected executor as one integrated path. Verify allowed operations reach the executor once, denied argument values are audited and never execute, audit sink failures stop execution, and invalid requests do not produce executable operations. The executor remains a test double; no PowerShell process or tenant connection is enabled. **Implemented; CI pending.**
