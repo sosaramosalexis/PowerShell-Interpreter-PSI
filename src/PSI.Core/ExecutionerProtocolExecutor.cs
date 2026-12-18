@@ -1,0 +1,90 @@
+using PSI.Core.Models;
+
+namespace PSI.Core;
+
+/// <summary>
+/// Exchanges serialized protocol messages with an Executioner. Implementations
+/// must use an authenticated, trusted channel before being used outside tests.
+/// </summary>
+public interface IExecutionerTransport
+{
+    Task<string> ExchangeAsync(string requestJson, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Adapts the existing in-process executor seam to the versioned Executioner
+/// JSON contract. This class does not provide a transport or execute PowerShell.
+/// </summary>
+public sealed class ExecutionerProtocolExecutor : IOperationExecutor
+{
+    private readonly IExecutionerTransport _transport;
+    private readonly Func<string> _correlationIdFactory;
+
+    public ExecutionerProtocolExecutor(
+        IExecutionerTransport transport,
+        Func<string>? correlationIdFactory = null)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _correlationIdFactory = correlationIdFactory ?? (() => Guid.NewGuid().ToString("N"));
+    }
+
+    public async Task<ExecutionResult> ExecuteAsync(
+        ValidatedOperation operation,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new ExecutionerRequestEnvelope(
+            ExecutionerProtocolValidator.CurrentProtocolVersion,
+            _correlationIdFactory(),
+            ExecutionerOperation.FromValidatedOperation(operation));
+
+        string requestJson;
+        try
+        {
+            requestJson = ExecutionerProtocolJson.SerializeRequest(request);
+        }
+        catch (ArgumentException)
+        {
+            return ExecutionResult.Failure("invalid_executioner_request");
+        }
+
+        string responseJson;
+        try
+        {
+            responseJson = await _transport.ExchangeAsync(requestJson, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Transport exceptions may contain endpoint details or sensitive diagnostics.
+            return ExecutionResult.Failure();
+        }
+
+        ExecutionerResponseEnvelope response;
+        try
+        {
+            response = ExecutionerProtocolJson.DeserializeResponse(responseJson);
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            return ExecutionResult.Failure("invalid_executioner_response");
+        }
+
+        if (!string.Equals(request.CorrelationId, response.CorrelationId, StringComparison.Ordinal))
+            return ExecutionResult.Failure("correlation_mismatch");
+
+        return response.Outcome switch
+        {
+            ExecutionerOutcome.Succeeded => ExecutionResult.Success(response.Output),
+            ExecutionerOutcome.AuthorizationDenied => ExecutionResult.AuthorizationDenied(),
+            ExecutionerOutcome.SubmissionRejected => ExecutionResult.SubmissionRejected(),
+            _ => ExecutionResult.Failure()
+        };
+    }
+}
