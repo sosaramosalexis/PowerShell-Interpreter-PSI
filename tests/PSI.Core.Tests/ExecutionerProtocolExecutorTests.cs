@@ -138,7 +138,6 @@ public class ExecutionerProtocolExecutorTests
         Assert.Equal("invalid_executioner_request", result.ErrorCode);
         Assert.Null(transport.RequestJson);
     }
-}
 
     [Fact]
     public async Task CorrelationIdWithWhitespaceOrNonAsciiNeverReachesTransport()
@@ -152,3 +151,5 @@ public class ExecutionerProtocolExecutorTests
         Assert.Equal("invalid_executioner_request", result.ErrorCode);
         Assert.Null(transport.RequestJson);
     }
+
+}
