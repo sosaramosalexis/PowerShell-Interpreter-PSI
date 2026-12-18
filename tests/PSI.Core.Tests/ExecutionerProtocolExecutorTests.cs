@@ -2150,4 +2150,76 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(second.Error);
     }
 
+
+    [Fact]
+    public async Task MultipleSequentialRequestsRemainIsolatedAfterMissingCorrelationResponse()
+    {
+        var nextId = 0;
+        var transport = new StubTransport((requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+
+            if (request.CorrelationId == "corr-missing-recovery")
+            {
+                // A syntactically valid response that omits its required correlation identifier.
+                return Task.FromResult("""{"protocolVersion":1,"outcome":"succeeded","output":"must-not-be-accepted-from-missing-correlation"}""");
+            }
+
+            if (request.CorrelationId == "corr-valid-after-missing-first")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "first-valid-after-missing-output")));
+            }
+
+            if (request.CorrelationId == "corr-valid-after-missing-second")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "second-valid-after-missing-output")));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-missing-recovery",
+                2 => "corr-valid-after-missing-first",
+                3 => "corr-valid-after-missing-second",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var missing = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, missing.Status);
+        Assert.Equal("invalid_executioner_response", missing.ErrorCode);
+        Assert.Equal("Execution failed.", missing.Error);
+        Assert.Null(missing.Output);
+        Assert.DoesNotContain("must-not-be-accepted", missing.Output ?? string.Empty);
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, first.Status);
+        Assert.Equal("first-valid-after-missing-output", first.Output);
+        Assert.Null(first.ErrorCode);
+        Assert.Null(first.Error);
+
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("second-valid-after-missing-output", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+    }
+
 }
