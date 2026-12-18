@@ -55,3 +55,7 @@ Specify a versioned, structured handoff between PSI and a separately deployable 
 
 ## 17 — Executioner protocol models and envelope validation
 Add versioned structured request/response models, convert immutable validated operations into protocol payloads, and validate protocol version, correlation ID, and required operation fields before any future handoff. Keep caller identity, tenant, and target context out of caller-controlled protocol fields; the trusted host must bind them separately. Add tests for valid and malformed envelopes. No transport, authorization bypass, live PowerShell execution, or tenant connection is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 18 — Executioner protocol JSON serialization
+Implement strict JSON serialization and deserialization for versioned request and response envelopes. Preserve typed JSON arguments, use camelCase fields and stable snake_case outcome strings, reject unknown fields and invalid enum values, and validate envelopes at the deserialization boundary. Reject unsafe response combinations such as output on failed outcomes. No transport, authentication, authorization, or PowerShell execution is introduced. **Implementation pushed; CI verification pending.**
