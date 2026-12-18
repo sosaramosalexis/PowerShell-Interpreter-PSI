@@ -1606,4 +1606,83 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(success.Error);
     }
 
+
+    [Fact]
+    public async Task ConcurrentCallerCancellationDoesNotContaminateIndependentSuccessAndDenialOutcomes()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var allRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSuccessResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, token) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 3)
+                allRequestsEntered.TrySetResult();
+
+            await allRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-cancelled-caller")
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("Cancelled transport unexpectedly completed.");
+            }
+
+            if (request.CorrelationId == "corr-independent-success")
+            {
+                await releaseSuccessResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "independent-success-output"));
+            }
+
+            if (request.CorrelationId == "corr-independent-denial")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.AuthorizationDenied,
+                    ErrorCode: "remote_denial", Error: "Sensitive remote authorization detail."));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancelled-caller",
+                2 => "corr-independent-success",
+                3 => "corr-independent-denial",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        var successTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var denialTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await allRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+
+        var denial = await denialTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(successTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.AuthorizationDenied, denial.Status);
+        Assert.Equal("authorization_denied", denial.ErrorCode);
+        Assert.Null(denial.Output);
+        Assert.DoesNotContain("Sensitive", denial.Error ?? string.Empty);
+
+        releaseSuccessResponse.TrySetResult();
+        var success = await successTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, success.Status);
+        Assert.Equal("independent-success-output", success.Output);
+        Assert.Null(success.ErrorCode);
+        Assert.Null(success.Error);
+    }
+
 }
