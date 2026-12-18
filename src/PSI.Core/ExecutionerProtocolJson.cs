@@ -28,7 +28,7 @@ public static class ExecutionerProtocolJson
         if (!validation.IsValid)
             throw new ArgumentException(validation.Issues[0].Message, nameof(request));
 
-        var json = JsonSerializer.Serialize(request, Options);
+        var json = SerializeProtocol(request);
         EnsurePayloadWithinLimit(json);
         return json;
     }
@@ -58,7 +58,7 @@ public static class ExecutionerProtocolJson
     {
         ArgumentNullException.ThrowIfNull(response);
         ValidateResponse(response);
-        var json = JsonSerializer.Serialize(response, Options);
+        var json = SerializeProtocol(response);
         EnsurePayloadWithinLimit(json);
         return json;
     }
@@ -74,6 +74,28 @@ public static class ExecutionerProtocolJson
         var response = DeserializeProtocol<ExecutionerResponseEnvelope>(json);
         ValidateResponse(response);
         return response;
+    }
+
+    private static string SerializeProtocol<T>(T payload)
+    {
+        try
+        {
+            return JsonSerializer.Serialize(payload, Options);
+        }
+        catch (JsonException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or
+            InvalidOperationException or
+            NotSupportedException or
+            NullReferenceException)
+        {
+            // Invalid model state and unsupported values must not leak serializer
+            // implementation exceptions across the protocol boundary.
+            throw new JsonException("Protocol payload contains invalid field values.");
+        }
     }
 
     private static T DeserializeProtocol<T>(string json)
@@ -170,7 +192,7 @@ public static class ExecutionerProtocolJson
         if (response.Output is not null &&
             (response.Output.Length > MaximumOutputLength ||
              response.Output.Any(character =>
-                 char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
+                 char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t'))))
             throw new JsonException("Response output exceeds its safe content limits.");
 
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
