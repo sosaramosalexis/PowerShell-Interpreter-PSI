@@ -91,7 +91,7 @@ public class OperationCoordinatorTests
         var result = await coordinator.RunAsync(Operation(), "caller");
 
         Assert.Equal(ExecutionStatus.Failed, result.Status);
-        Assert.Equal("adapter_failed", result.ErrorCode);
+        Assert.Equal("execution_failed", result.ErrorCode);
         Assert.Equal("Execution failed.", result.Error);
         Assert.Null(result.Output);
     }
@@ -152,8 +152,8 @@ public class OperationCoordinatorTests
             coordinator.RunAsync(operation, "caller"),
             coordinator.RunAsync(operation, "caller"));
 
-        Assert.Single(results.Where(result => result.Succeeded));
-        Assert.Single(results.Where(result => result.Status == ExecutionStatus.SubmissionRejected));
+        Assert.Single(results, result => result.Succeeded);
+        Assert.Single(results, result => result.Status == ExecutionStatus.SubmissionRejected);
         Assert.Equal(1, executor.Calls);
     }
 
