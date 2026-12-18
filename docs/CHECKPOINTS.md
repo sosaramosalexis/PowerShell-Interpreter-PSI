@@ -64,3 +64,7 @@ Require mandatory JSON envelope fields during deserialization; add compatibility
 
 ## 20 — Transport-neutral Executioner protocol adapter
 Introduce an `IOperationExecutor` adapter that converts an immutable validated operation into the versioned JSON request, exchanges it through an injected transport interface, and validates the correlated response before mapping stable outcomes. Normalize transport/protocol failures, suppress remote diagnostics, and propagate caller cancellation. Tests use a fake transport only. No concrete network/process transport, authentication provider, tenant connector, or live PowerShell execution is included. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 21 — Duplicate-property rejection in protocol JSON
+Reject duplicate JSON member names at every nesting depth before request or response deserialization. This prevents ambiguous payload interpretation across parsers and transports, including duplicates inside typed operation arguments. Add request and response regression tests. No transport, authentication, tenant connector, or live PowerShell execution is introduced. **In progress.**
