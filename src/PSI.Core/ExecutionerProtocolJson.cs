@@ -138,7 +138,10 @@ public static class ExecutionerProtocolJson
         if (response.ErrorCode is not null &&
             (string.IsNullOrWhiteSpace(response.ErrorCode) ||
              response.ErrorCode.Length > MaximumErrorCodeLength ||
-             response.ErrorCode.Any(char.IsControl)))
+             response.ErrorCode.Any(character =>
+                 !(character is >= 'a' and <= 'z' or
+                   >= 'A' and <= 'Z' or
+                   >= '0' and <= '9' or '_' or '-' or '.'))))
             throw new JsonException("Response error code is invalid.");
 
         if (response.Error is not null &&
@@ -150,6 +153,10 @@ public static class ExecutionerProtocolJson
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
             (response.ErrorCode is not null || response.Error is not null))
             throw new JsonException("A successful response cannot contain an error.");
+
+        if (response.Outcome != ExecutionerOutcome.Succeeded &&
+            response.ErrorCode is null)
+            throw new JsonException("A non-success response must contain a stable error code.");
 
         if (response.Outcome != ExecutionerOutcome.Succeeded &&
             response.Output is not null)
