@@ -1910,4 +1910,98 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(fresh.Error);
     }
 
+
+    [Fact]
+    public async Task MultipleSequentialRequestsRemainIsolatedAfterCancelledLateResponse()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var bothInitialRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLateResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (request.CorrelationId is "corr-cancelled-repeated" or "corr-initial-peer")
+            {
+                if (Interlocked.Increment(ref enteredCount) == 2)
+                    bothInitialRequestsEntered.TrySetResult();
+
+                await bothInitialRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+
+            if (request.CorrelationId == "corr-cancelled-repeated")
+            {
+                await releaseLateResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "stale-cancelled-output"));
+            }
+
+            if (request.CorrelationId == "corr-initial-peer")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "initial-peer-output"));
+            }
+
+            if (request.CorrelationId == "corr-sequential-first")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "sequential-first-output"));
+            }
+
+            if (request.CorrelationId == "corr-sequential-second")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "sequential-second-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancelled-repeated",
+                2 => "corr-initial-peer",
+                3 => "corr-sequential-first",
+                4 => "corr-sequential-second",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        var peerTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothInitialRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var peer = await peerTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ExecutionStatus.Succeeded, peer.Status);
+        Assert.Equal("initial-peer-output", peer.Output);
+
+        cancellation.Cancel();
+        releaseLateResponse.TrySetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, first.Status);
+        Assert.Equal("sequential-first-output", first.Output);
+        Assert.Null(first.ErrorCode);
+        Assert.Null(first.Error);
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("sequential-second-output", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+    }
+
 }
