@@ -30,4 +30,7 @@ Copy and clone JSON arguments into a read-only snapshot when constructing a vali
 No live PowerShell executor or tenant connection is enabled by this checkpoint.
 
 ## 9 — Explicit authorization grants
-Add an in-memory allow-list matching caller identity, command, module and parameter set. Empty policies deny all. This policy does not constrain argument values and is not a production authorization system. **Implemented; CI pending.**
+Add an in-memory allow-list matching caller identity, command, module and parameter set. Empty policies deny all. This policy does not constrain argument values and is not a production authorization system. **Completed; CI passed.**
+
+## 10 — Argument restrictions
+Wrap an authorization policy with an exact scalar JSON argument allow-list. Missing, extra, complex or different values are denied. Comparison uses raw JSON representation, so equivalent differently encoded values may be denied. No live execution is enabled. **Implemented; CI pending.**
