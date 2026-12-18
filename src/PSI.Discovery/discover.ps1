@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop
+Import-Module Microsoft.PowerShell.Management -ErrorAction Stop
 $PSModuleAutoLoadingPreference = 'None'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $warnings = [System.Collections.Generic.List[string]]::new()
