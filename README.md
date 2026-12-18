@@ -147,6 +147,32 @@ dotnet run --project src/PSI.CLI -- inspect Get-Service --catalog ./psi-catalog.
 
 Search and inspect default to `./psi-catalog.json` when `--catalog` is omitted. These commands read catalog metadata; they do not execute the inspected PowerShell commands.
 
+### Validate a structured request
+
+Create a JSON request file. Argument values are JSON values, and parameter names may use their discovered aliases.
+
+```json
+{
+  "commandName": "Get-Service",
+  "moduleName": "Microsoft.PowerShell.Management",
+  "parameterSetName": "Name",
+  "arguments": {
+    "Name": "Spooler"
+  }
+}
+```
+
+Validate it against a previously generated catalog:
+
+```powershell
+dotnet run --project src/PSI.CLI -- validate ./request.json ./psi-catalog.json
+```
+
+A successful result contains a normalized operation with canonical parameter names. A failed result contains structured issue codes such as `CommandNotFound`, `UnknownParameter`, `MissingRequiredParameter`, `ParameterTypeMismatch`, or `ParameterSetAmbiguous`. PSI does not invoke the command. Custom PowerShell types that PSI cannot safely infer are not rejected based on guessed type rules; the runtime remains authoritative for final binding.
+
+Validation is not authorization, approval, or execution. A valid operation must still pass the integrating deployment's identity, policy, and execution controls.
+
+
 ## Security principles
 
 - **Separation of concerns:** interpretation, identity, authorization, and execution are separate responsibilities.
