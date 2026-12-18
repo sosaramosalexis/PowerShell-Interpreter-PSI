@@ -70,7 +70,7 @@ No step may be skipped after an error, denial, missing context, or unavailable p
 
 ## Current implementation boundary
 
-Implemented today: structured validation, immutable operation snapshots, deny-by-default authorization, an injected in-process executor interface, single-use submissions per coordinator, cancellation propagation, structured outcomes, and safe error normalization.
+Implemented today: structured validation, immutable operation snapshots, deny-by-default authorization, an injected in-process executor interface, single-use submissions per coordinator, cancellation propagation, structured outcomes, and safe error normalization. A transport-neutral `ExecutionerProtocolExecutor` now maps the executor seam to the versioned JSON envelopes through an injected `IExecutionerTransport`; the transport remains an interface only and is tested with fakes.
 
 Not implemented: a remote protocol/transport, trusted identity or tenant binding, Executioner policy engine, approval workflow, PowerShell process adapter, runtime isolation, durable idempotency, or live execution.
 
