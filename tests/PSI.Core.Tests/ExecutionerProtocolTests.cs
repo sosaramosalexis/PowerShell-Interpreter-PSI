@@ -519,3 +519,49 @@ public class ExecutionerProtocolTests
     }
 
 }
+
+    [Theory]
+    [InlineData(" corr")]
+    [InlineData("corr ")]
+    [InlineData("corr id")]
+    [InlineData("café")]
+    [InlineData("corr\\u007f")]
+    public void CorrelationIdRejectsWhitespaceAndNonVisibleAscii(string correlationId)
+    {
+        var result = ExecutionerProtocolValidator.Validate(
+            new ExecutionerRequestEnvelope(1, correlationId, ValidOperation()));
+
+        Assert.False(result.IsValid);
+        Assert.Equal("InvalidCorrelationId", Assert.Single(result.Issues).Code);
+    }
+
+    [Fact]
+    public void CorrelationIdAcceptsVisibleAsciiBoundary()
+    {
+        var maximum = new string('~', ExecutionerProtocolValidator.MaximumCorrelationIdLength);
+        var result = ExecutionerProtocolValidator.Validate(
+            new ExecutionerRequestEnvelope(1, maximum, ValidOperation()));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(" corr")]
+    [InlineData("corr id")]
+    [InlineData("café")]
+    [InlineData("corr\\u007f")]
+    public void ResponseSerializationRejectsInvalidCorrelationIds(string correlationId)
+    {
+        var response = new ExecutionerResponseEnvelope(
+            correlationId, ExecutionerOutcome.Succeeded);
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.SerializeResponse(response));
+    }
+
+    [Fact]
+    public void ResponseDeserializationRejectsInvalidCorrelationId()
+    {
+        const string json = """{"correlationId":"corr id","outcome":"succeeded"}""";
+
+        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeResponse(json));
+    }
