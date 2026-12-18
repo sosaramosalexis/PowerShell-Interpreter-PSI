@@ -1834,4 +1834,80 @@ public class ExecutionerProtocolExecutorTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
     }
 
+
+    [Fact]
+    public async Task AdapterRemainsReusableAfterLateResponseIsDiscardedForCancelledCaller()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var bothRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLateResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 2)
+                bothRequestsEntered.TrySetResult();
+
+            if (request.CorrelationId == "corr-cancelled-reusable")
+            {
+                await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await releaseLateResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "stale-cancelled-output"));
+            }
+
+            if (request.CorrelationId == "corr-first-peer")
+            {
+                await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "first-peer-output"));
+            }
+
+            if (request.CorrelationId == "corr-fresh-after-cancel")
+            {
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "fresh-request-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancelled-reusable",
+                2 => "corr-first-peer",
+                3 => "corr-fresh-after-cancel",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        var peerTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await bothRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var peer = await peerTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ExecutionStatus.Succeeded, peer.Status);
+        Assert.Equal("first-peer-output", peer.Output);
+
+        cancellation.Cancel();
+        releaseLateResponse.TrySetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+
+        var fresh = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, fresh.Status);
+        Assert.Equal("fresh-request-output", fresh.Output);
+        Assert.Null(fresh.ErrorCode);
+        Assert.Null(fresh.Error);
+    }
+
 }
