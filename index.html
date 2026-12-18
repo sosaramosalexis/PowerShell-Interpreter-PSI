@@ -19,7 +19,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:20px;ma
 <header><div class="brand"><div class="mark">Ψ</div><div><div class="eyebrow">Open development status</div><h1>PowerShell Interpreter</h1></div></div><nav class="toplinks"><a href="https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-">Repository</a><a href="https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-/actions">All Actions</a><a href="https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-/pull/1">Development PR</a></nav></header>
 <section class="hero"><div class="eyebrow">Public project dashboard</div><h2>See what is being built.<br>See what is passing.</h2><p>A live, read-only view of PSI development, GitHub Actions, and cross-platform validation. CI information is retrieved directly from GitHub; no sign-in or access token is required.</p><div class="herofoot"><span class="pill"><i class="dot" id="overallDot"></i><span id="overallText">Loading CI status…</span></span><span class="pill">Ubuntu + Windows</span><span class="pill">Auto refresh · 3 min</span></div></section>
 <div class="grid">
-<section class="card"><h3> CURRENT DEVELOPMENT</h3><div class="eyebrow">Checkpoint 38</div><div class="big">Executioner protocol serialization failure normalization</div><p class="muted">Ensure malformed inbound JSON fails through a stable protocol validation boundary without leaking constructor or model-mapping exceptions, and never reaches transport or public result mapping.</p><div class="bar"><span style="width:37%"></span></div><div class="sub">In progress · Checkpoint sequence tracked in the repository documentation</div></section>
+<section class="card"><h3> CURRENT DEVELOPMENT</h3><div class="eyebrow">Checkpoint 38</div><div class="big">Executioner protocol serialization failure normalization</div><p class="muted">Normalize outbound protocol serialization failures into safe validation errors while preserving canonical payload compatibility and preventing rejected payloads from reaching transport.</p><div class="bar"><span style="width:37%"></span></div><div class="sub">In progress · Checkpoint sequence tracked in the repository documentation</div></section>
 <section class="card"><h3>SAFETY BOUNDARY</h3><div class="big">No live execution</div><p class="muted">Current development uses a fake transport only. No live PowerShell execution, tenant connector, authentication flow, or privileged command execution is enabled.</p><div class="pill">Architecture guardrail</div></section>
 <section class="card third"><h3>ACTIVE BRANCH</h3><div class="big" style="font-size:19px">phase-1-foundation</div><div class="sub">Development branch</div></section>
 <section class="card third"><h3>BRANCH HEAD</h3><div class="mono" id="headSha">Loading…</div><div class="sub" id="headTime">Checking GitHub…</div></section>
@@ -34,7 +34,7 @@ const owner="sosaramosalexis",repo="PowerShell-Interpreter-PSI-",branch="phase-1
 const el=id=>document.getElementById(id);
 function stateLabel(run){if(run.status!=="completed")return "IN PROGRESS";return run.conclusion==="success"?"PASSED":(run.conclusion||"COMPLETED").replaceAll("_"," ").toUpperCase()}
 function stateClass(run){if(run.status!=="completed")return "pending";return run.conclusion==="success"?"success":"failure"}
-async function get(url){const separator=url.includes("?")?"&":"?";const r=await fetch(url+separator+"_refresh="+Date.now(),{cache:"no-store",headers:{Accept:"application/vnd.github+json","Cache-Control":"no-cache","Pragma":"no-cache"}});if(!r.ok)throw new Error("GitHub API returned "+r.status);return r.json()}
+async function get(url){const r=await fetch(url,{headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw new Error("GitHub API returned "+r.status);return r.json()}
 async function refresh(){
  const refreshButton=el("refreshButton");if(refreshButton){refreshButton.disabled=true;refreshButton.textContent="Refreshing…"}
  try{
@@ -52,9 +52,9 @@ async function refresh(){
   else{
    const recent=matching.slice(0,6);
    const cards=await Promise.all(recent.map(async run=>{
-    let jobs=[];try{const j=await get(api+"/actions/runs/"+run.id+"/jobs?per_page=30");jobs=j.jobs||[]}catch(e){}
+    let jobs=[];if(run.id===latest.id){try{const j=await get(api+"/actions/runs/"+run.id+"/jobs?per_page=30");jobs=j.jobs||[]}catch(e){}}
     const jobHtml=jobs.map(j=>'<span class="job"><i class="dot '+(j.conclusion==="success"?"ok":j.conclusion==="failure"?"bad":"")+'"></i> '+escapeHtml(j.name)+': '+escapeHtml(j.status==="completed"?(j.conclusion||"completed"):j.status)+'</span>').join("");
-    return '<article class="run"><div class="runhead"><div><div class="runname">'+escapeHtml(run.name||run.display_title||"Workflow")+' · #'+run.run_number+'</div><div class="runmeta">'+escapeHtml(run.event)+' · '+new Date(run.created_at).toLocaleString()+' · <span class="mono">'+run.head_sha.slice(0,12)+'</span></div></div><span class="status '+stateClass(run)+'">'+stateLabel(run)+'</span></div><div class="jobs">'+(jobHtml||'<span class="job">Job details unavailable</span>')+'</div><div class="runmeta" style="margin-top:10px"><a href="'+run.html_url+'" target="_blank" rel="noopener">Open this Actions run ↗</a></div></article>'
+    return '<article class="run"><div class="runhead"><div><div class="runname">'+escapeHtml(run.name||run.display_title||"Workflow")+' · #'+run.run_number+'</div><div class="runmeta">'+escapeHtml(run.event)+' · '+new Date(run.created_at).toLocaleString()+' · <span class="mono">'+run.head_sha.slice(0,12)+'</span></div></div><span class="status '+stateClass(run)+'">'+stateLabel(run)+'</span></div><div class="jobs">'+(jobHtml||(run.id===latest.id?'<span class="job">Job details unavailable</span>':'<span class="job">Open run for job details</span>'))+'</div><div class="runmeta" style="margin-top:10px"><a href="'+run.html_url+'" target="_blank" rel="noopener">Open this Actions run ↗</a></div></article>'
    }));
    el("runs").innerHTML=cards.join("");
   }
@@ -63,5 +63,5 @@ async function refresh(){
  finally{if(refreshButton){refreshButton.disabled=false;refreshButton.textContent="↻ Refresh"}}
 }
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-refresh();setInterval(refresh,180000);
+refresh();setInterval(refresh,300000);
 </script></body></html>
