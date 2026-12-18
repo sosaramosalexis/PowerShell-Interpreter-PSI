@@ -374,8 +374,8 @@ public class ExecutionerProtocolTests
     }
 
     [Theory]
-    [InlineData("bad\\nname")]
-    [InlineData("bad\\tname")]
+    [InlineData("bad\nname")]
+    [InlineData("bad\tname")]
     [InlineData("   ")]
     public void ProtocolRejectsArgumentNamesThatAreNotPrintable(string argumentName)
     {
