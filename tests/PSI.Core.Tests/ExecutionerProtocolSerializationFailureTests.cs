@@ -14,7 +14,13 @@ public class ExecutionerProtocolSerializationFailureTests
             "Get-Service",
             null,
             "Name",
-            new Dictionary<string, JsonElement>
+            new Dictionary<string, JsonElement>());
+        // Simulate corrupted in-memory model state after construction. The public
+        // constructor correctly clones values and rejects Undefined JsonElements,
+        // so inject one only to exercise the serializer's defensive boundary.
+        typeof(ExecutionerOperation)
+            .GetProperty(nameof(ExecutionerOperation.Arguments))!
+            .SetValue(operation, new Dictionary<string, JsonElement>
             {
                 ["Name"] = default
             });
