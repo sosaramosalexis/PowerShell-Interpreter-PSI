@@ -147,8 +147,8 @@ public static class ExecutionerProtocolJson
         if (response.Error is not null &&
             (string.IsNullOrWhiteSpace(response.Error) ||
              response.Error.Length > MaximumErrorMessageLength ||
-             response.Error.Any(char.IsControl)))
-            throw new JsonException("Response error message is invalid.");
+             response.Error.Any(character => character is < ' ' or > '~')))
+            throw new JsonException("Response error message must contain printable ASCII characters only.");
 
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
             (response.ErrorCode is not null || response.Error is not null))
