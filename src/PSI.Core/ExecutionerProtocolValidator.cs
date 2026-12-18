@@ -19,11 +19,9 @@ public static class ExecutionerProtocolValidator
             return Invalid("UnsupportedProtocolVersion",
                 $"Protocol version '{request.ProtocolVersion}' is not supported.");
 
-        if (string.IsNullOrWhiteSpace(request.CorrelationId) ||
-            request.CorrelationId.Length > MaximumCorrelationIdLength ||
-            request.CorrelationId.Any(char.IsControl))
+        if (!IsValidCorrelationId(request.CorrelationId))
             return Invalid("InvalidCorrelationId",
-                "A non-empty correlation ID of at most 128 printable characters is required.");
+                "A correlation ID must contain 1 to 128 visible ASCII characters without whitespace.");
 
         if (request.Operation is null)
             return Invalid("OperationRequired", "A structured operation is required.");
@@ -70,6 +68,11 @@ public static class ExecutionerProtocolValidator
                 request.Operation.Arguments),
             []);
     }
+
+    internal static bool IsValidCorrelationId(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        value.Length <= MaximumCorrelationIdLength &&
+        value.All(character => character is >= '!' and <= '~');
 
     private static bool HasValidName(string? value) =>
         !string.IsNullOrWhiteSpace(value) &&
