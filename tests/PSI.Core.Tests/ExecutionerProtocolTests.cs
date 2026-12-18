@@ -87,7 +87,7 @@ public class ExecutionerProtocolTests
     [InlineData(2147483647)]
     public void RequestDeserializationRejectsEveryUnsupportedProtocolVersion(int version)
     {
-        var json = $"""{"protocolVersion":{{version}},"correlationId":"corr-version","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+        var json = "{\"protocolVersion\":" + version + ",\"correlationId\":\"corr-version\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}";
 
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
@@ -101,7 +101,7 @@ public class ExecutionerProtocolTests
     [InlineData("2147483648")]
     public void RequestDeserializationRejectsMalformedProtocolVersionRepresentations(string versionJson)
     {
-        var json = $"""{"protocolVersion":{{versionJson}},"correlationId":"corr-version","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+        var json = "{\"protocolVersion\":" + versionJson + ",\"correlationId\":\"corr-version\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}";
 
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
@@ -112,7 +112,7 @@ public class ExecutionerProtocolTests
     [InlineData("\"minimumProtocolVersion\"")]
     public void RequestDeserializationRejectsUnrecognizedVersionSpecificFields(string propertyName)
     {
-        var json = $"""{"protocolVersion":1,{{propertyName}}:2,"correlationId":"corr-version","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""";
+        var json = "{\"protocolVersion\":1," + propertyName + ":2,\"correlationId\":\"corr-version\",\"operation\":{\"commandName\":\"Get-Service\",\"moduleName\":null,\"parameterSetName\":\"Name\",\"arguments\":{}}}";
 
         Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
