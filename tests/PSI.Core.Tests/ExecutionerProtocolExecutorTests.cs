@@ -139,3 +139,16 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(transport.RequestJson);
     }
 }
+
+    [Fact]
+    public async Task CorrelationIdWithWhitespaceOrNonAsciiNeverReachesTransport()
+    {
+        var transport = new StubTransport((_, _) => Task.FromResult("{}"));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr id");
+
+        var result = await executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Null(transport.RequestJson);
+    }
