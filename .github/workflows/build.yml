@@ -16,3 +16,15 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet test tests/PSI.Core.Tests/PSI.Core.Tests.csproj --configuration Release
+      - name: Scan local PowerShell
+        run: dotnet run --project src/PSI.CLI --configuration Release -- scan artifacts/catalog.json
+      - name: Verify catalog
+        shell: pwsh
+        run: |
+          $c = Get-Content artifacts/catalog.json -Raw | ConvertFrom-Json
+          if ($c.schemaVersion -ne '1.0' -or !$c.isComplete -or $c.capabilities.Count -lt 1) { throw 'Invalid catalog' }
+          if (!($c.capabilities | Where-Object name -eq 'Get-Command')) { throw 'Get-Command missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalog-${{ matrix.os }}
+          path: artifacts/catalog.json
