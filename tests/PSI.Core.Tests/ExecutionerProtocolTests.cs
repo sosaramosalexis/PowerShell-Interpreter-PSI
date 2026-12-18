@@ -847,4 +847,31 @@ public class ExecutionerProtocolTests
             ExecutionerProtocolJson.DeserializeRequest(json));
     }
 
+
+    [Theory]
+    [InlineData("""{"protocolVersion":1,"correlationId":null,"operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":{}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":null,"moduleName":null,"parameterSetName":"Name","arguments":{}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":null,"arguments":{}}}""")]
+    [InlineData("""{"protocolVersion":1,"correlationId":"corr","operation":{"commandName":"Get-Service","moduleName":null,"parameterSetName":"Name","arguments":null}}""")]
+    public void RequestDeserializationNormalizesNullRequiredAndNestedValues(string json)
+    {
+        var exception = Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeRequest(json));
+
+        Assert.Equal("Protocol payload contains invalid field values.",
+            exception.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"correlationId":null,"outcome":"succeeded"}""")]
+    [InlineData("""{"correlationId":"corr","outcome":"failed","errorCode":null}""")]
+    [InlineData("""{"correlationId":"corr","outcome":"failed","errorCode":{},"error":"failed"}""")]
+    [InlineData("""{"correlationId":"corr","outcome":"failed","errorCode":"failed","error":{}}""")]
+    public void ResponseDeserializationNormalizesNullAndMalformedMetadata(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+            ExecutionerProtocolJson.DeserializeResponse(json));
+    }
+
+
 }
