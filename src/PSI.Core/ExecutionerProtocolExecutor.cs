@@ -36,18 +36,22 @@ public sealed class ExecutionerProtocolExecutor : IOperationExecutor
         ArgumentNullException.ThrowIfNull(operation);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var request = new ExecutionerRequestEnvelope(
-            ExecutionerProtocolValidator.CurrentProtocolVersion,
-            _correlationIdFactory(),
-            ExecutionerOperation.FromValidatedOperation(operation));
-
         string requestJson;
         try
         {
+            var correlationId = _correlationIdFactory();
+            var request = new ExecutionerRequestEnvelope(
+                ExecutionerProtocolValidator.CurrentProtocolVersion,
+                correlationId,
+                ExecutionerOperation.FromValidatedOperation(operation));
+
             requestJson = ExecutionerProtocolJson.SerializeRequest(request);
         }
-        catch (ArgumentException)
+        catch (Exception)
         {
+            // Preparation failures must not expose factory, model, or serializer diagnostics.
+            // If caller cancellation raced with preparation, preserve cancellation semantics.
+            cancellationToken.ThrowIfCancellationRequested();
             return ExecutionResult.Failure("invalid_executioner_request");
         }
 
