@@ -127,9 +127,7 @@ public static class ExecutionerProtocolJson
 
     private static void ValidateResponse(ExecutionerResponseEnvelope response)
     {
-        if (string.IsNullOrWhiteSpace(response.CorrelationId) ||
-            response.CorrelationId.Length > ExecutionerProtocolValidator.MaximumCorrelationIdLength ||
-            response.CorrelationId.Any(char.IsControl))
+        if (!ExecutionerProtocolValidator.IsValidCorrelationId(response.CorrelationId))
             throw new JsonException("Response correlation ID is invalid.");
 
         if (!Enum.IsDefined(response.Outcome))
