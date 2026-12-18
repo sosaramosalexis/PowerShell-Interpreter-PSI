@@ -1,14 +1,18 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PSI.Core.Models;
 
 /// <summary>Structured operation data crossing the PSI/Executioner boundary.</summary>
 public sealed class ExecutionerOperation
 {
+    [JsonRequired]
     public string CommandName { get; }
     public string? ModuleName { get; }
+    [JsonRequired]
     public string ParameterSetName { get; }
+    [JsonRequired]
     public IReadOnlyDictionary<string, JsonElement> Arguments { get; }
 
     public ExecutionerOperation(
@@ -43,9 +47,9 @@ public sealed class ExecutionerOperation
 /// excluded; a trusted transport/host must bind those out-of-band.
 /// </summary>
 public sealed record ExecutionerRequestEnvelope(
-    int ProtocolVersion,
-    string CorrelationId,
-    ExecutionerOperation Operation);
+    [property: JsonRequired] int ProtocolVersion,
+    [property: JsonRequired] string CorrelationId,
+    [property: JsonRequired] ExecutionerOperation Operation);
 
 public enum ExecutionerOutcome
 {
@@ -57,8 +61,8 @@ public enum ExecutionerOutcome
 
 /// <summary>Safe, structured response metadata. Diagnostics and secrets are not represented.</summary>
 public sealed record ExecutionerResponseEnvelope(
-    string CorrelationId,
-    ExecutionerOutcome Outcome,
+    [property: JsonRequired] string CorrelationId,
+    [property: JsonRequired] ExecutionerOutcome Outcome,
     string? Output = null,
     string? ErrorCode = null,
     string? Error = null);
