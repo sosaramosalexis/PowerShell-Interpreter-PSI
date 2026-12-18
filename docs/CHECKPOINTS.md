@@ -17,6 +17,14 @@ Persist validated catalogs, search by command name/module/type, inspect paramete
 Accept structured command requests, resolve commands and parameter sets, normalize aliases, and validate required parameters and known value types without executing PowerShell. **Completed; CI passed.**
 
 ## 6 — Execution boundary and release readiness
-Define a non-executing handoff contract for a separate Executioner, with deny-by-default authorization and unit tests. **Implemented; CI pending.** See EXECUTION-BOUNDARY.md. Next: test orchestration with fake executors before implementing execution. No tenant connection or privileged command execution is included in this stage.
+Define a non-executing handoff contract for a separate Executioner, with deny-by-default authorization and unit tests. **Completed; CI passed.** See EXECUTION-BOUNDARY.md. Next: test orchestration with fake executors before implementing execution. No tenant connection or privileged command execution is included in this stage.
 
 Execution, authentication, authorization and optional AI remain separate responsibilities. Discoverability and successful validation do not imply authorization or permission to execute.
+
+## 7 — Authorization orchestration
+Coordinate authorization and an injected executor, with denial, exception and cancellation tests. **Completed; CI passed.**
+
+## 8 — Immutable operation handoff
+Copy and clone JSON arguments into a read-only snapshot when constructing a validated operation. Authorization and execution receive the same immutable operation. Tests cover source mutation, disposed JSON documents and read-only access. **Implemented; CI pending.**
+
+No live PowerShell executor or tenant connection is enabled by this checkpoint.
