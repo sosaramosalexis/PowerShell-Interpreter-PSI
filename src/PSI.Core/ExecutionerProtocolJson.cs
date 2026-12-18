@@ -24,7 +24,22 @@ public static class ExecutionerProtocolJson
     public static string SerializeRequest(ExecutionerRequestEnvelope request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var validation = ExecutionerProtocolValidator.Validate(request);
+        OperationValidationResult validation;
+        try
+        {
+            validation = ExecutionerProtocolValidator.Validate(request);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or
+            InvalidOperationException or
+            NotSupportedException or
+            NullReferenceException)
+        {
+            // Validation may defensively copy nested JSON values. Normalize
+            // malformed in-memory model state at the outbound protocol boundary.
+            throw new JsonException("Protocol payload contains invalid field values.");
+        }
+
         if (!validation.IsValid)
             throw new ArgumentException(validation.Issues[0].Message, nameof(request));
 
@@ -192,7 +207,7 @@ public static class ExecutionerProtocolJson
         if (response.Output is not null &&
             (response.Output.Length > MaximumOutputLength ||
              response.Output.Any(character =>
-                 char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
+                 char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t'))))
             throw new JsonException("Response output exceeds its safe content limits.");
 
         if (response.Outcome == ExecutionerOutcome.Succeeded &&
