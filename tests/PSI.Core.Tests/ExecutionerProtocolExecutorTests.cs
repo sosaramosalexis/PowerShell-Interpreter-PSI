@@ -715,8 +715,6 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(third.ErrorCode);
         Assert.Null(third.Error);
     }
-}
-
 
     [Fact]
     public async Task ConcurrentTransportFailureDoesNotContaminateSuccessfulRequest()
