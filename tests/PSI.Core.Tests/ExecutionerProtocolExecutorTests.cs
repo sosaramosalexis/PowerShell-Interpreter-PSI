@@ -1685,4 +1685,87 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(success.Error);
     }
 
+
+    [Fact]
+    public async Task ConcurrentCancellationAndTransportFailureDoNotContaminateIndependentSuccess()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var allRequestsEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseTransportFailure = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSuccessResponse = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredCount = 0;
+
+        var transport = new StubTransport(async (requestJson, token) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+            if (Interlocked.Increment(ref enteredCount) == 3)
+                allRequestsEntered.TrySetResult();
+
+            await allRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            if (request.CorrelationId == "corr-cancelled-peer")
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("Cancelled transport unexpectedly completed.");
+            }
+
+            if (request.CorrelationId == "corr-failing-peer")
+            {
+                await releaseTransportFailure.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                throw new InvalidOperationException("Sensitive transport endpoint diagnostics.");
+            }
+
+            if (request.CorrelationId == "corr-success-peer")
+            {
+                await releaseSuccessResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return ExecutionerProtocolJson.SerializeResponse(new ExecutionerResponseEnvelope(
+                    request.CorrelationId, ExecutionerOutcome.Succeeded,
+                    Output: "independent-success-output"));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var nextId = 0;
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-cancelled-peer",
+                2 => "corr-failing-peer",
+                3 => "corr-success-peer",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var cancelledTask = executor.ExecuteAsync(Operation(), cancellation.Token);
+        var failedTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+        var successTask = executor.ExecuteAsync(Operation(), CancellationToken.None);
+
+        await allRequestsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        releaseTransportFailure.TrySetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledTask);
+        var failed = await failedTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(successTask.IsCompleted);
+        Assert.Equal(ExecutionStatus.Failed, failed.Status);
+        Assert.Equal("execution_failed", failed.ErrorCode);
+        Assert.Equal("Execution failed.", failed.Error);
+        Assert.Null(failed.Output);
+        Assert.DoesNotContain("Sensitive", failed.Error ?? string.Empty);
+        Assert.DoesNotContain("endpoint", failed.Error ?? string.Empty);
+
+        releaseSuccessResponse.TrySetResult();
+        var success = await successTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, success.Status);
+        Assert.Equal("independent-success-output", success.Output);
+        Assert.Null(success.ErrorCode);
+        Assert.Null(success.Error);
+    }
+
 }
