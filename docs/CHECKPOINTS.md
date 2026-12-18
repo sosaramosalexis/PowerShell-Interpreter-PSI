@@ -25,6 +25,9 @@ Execution, authentication, authorization and optional AI remain separate respons
 Coordinate authorization and an injected executor, with denial, exception and cancellation tests. **Completed; CI passed.**
 
 ## 8 — Immutable operation handoff
-Copy and clone JSON arguments into a read-only snapshot when constructing a validated operation. Authorization and execution receive the same immutable operation. Tests cover source mutation, disposed JSON documents and read-only access. **Implemented; CI pending.**
+Copy and clone JSON arguments into a read-only snapshot when constructing a validated operation. Authorization and execution receive the same immutable operation. Tests cover source mutation, disposed JSON documents and read-only access. **Completed; CI passed.**
 
 No live PowerShell executor or tenant connection is enabled by this checkpoint.
+
+## 9 — Explicit authorization grants
+Add an in-memory allow-list matching caller identity, command, module and parameter set. Empty policies deny all. This policy does not constrain argument values and is not a production authorization system. **Implemented; CI pending.**
