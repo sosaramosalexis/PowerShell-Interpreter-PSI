@@ -2294,4 +2294,77 @@ public class ExecutionerProtocolExecutorTests
         Assert.Null(second.Error);
     }
 
+
+
+    [Fact]
+    public async Task MultipleSequentialRequestsRemainIsolatedAfterInvalidOutcomeResponse()
+    {
+        var nextId = 0;
+        var transport = new StubTransport((requestJson, _) =>
+        {
+            var request = ExecutionerProtocolJson.DeserializeRequest(requestJson);
+
+            if (request.CorrelationId == "corr-invalid-outcome-recovery")
+            {
+                // The response has a valid correlation ID but an unsupported outcome.
+                return Task.FromResult("""{"protocolVersion":1,"correlationId":"corr-invalid-outcome-recovery","outcome":"unexpected_outcome","output":"must-not-be-accepted-from-invalid-outcome"}""");
+            }
+
+            if (request.CorrelationId == "corr-valid-after-invalid-outcome-first")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "first-valid-after-invalid-outcome-output")));
+            }
+
+            if (request.CorrelationId == "corr-valid-after-invalid-outcome-second")
+            {
+                return Task.FromResult(ExecutionerProtocolJson.SerializeResponse(
+                    new ExecutionerResponseEnvelope(
+                        request.CorrelationId,
+                        ExecutionerOutcome.Succeeded,
+                        Output: "second-valid-after-invalid-outcome-output")));
+            }
+
+            throw new InvalidOperationException("Unexpected correlation identifier.");
+        });
+
+        var executor = new ExecutionerProtocolExecutor(
+            transport,
+            () => Interlocked.Increment(ref nextId) switch
+            {
+                1 => "corr-invalid-outcome-recovery",
+                2 => "corr-valid-after-invalid-outcome-first",
+                3 => "corr-valid-after-invalid-outcome-second",
+                _ => throw new InvalidOperationException("Unexpected request count.")
+            });
+
+        var invalid = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Failed, invalid.Status);
+        Assert.Equal("invalid_executioner_response", invalid.ErrorCode);
+        Assert.Equal("Execution failed.", invalid.Error);
+        Assert.Null(invalid.Output);
+        Assert.DoesNotContain("must-not-be-accepted", invalid.Output ?? string.Empty);
+
+        var first = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, first.Status);
+        Assert.Equal("first-valid-after-invalid-outcome-output", first.Output);
+        Assert.Null(first.ErrorCode);
+        Assert.Null(first.Error);
+
+        var second = await executor.ExecuteAsync(Operation(), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ExecutionStatus.Succeeded, second.Status);
+        Assert.Equal("second-valid-after-invalid-outcome-output", second.Output);
+        Assert.Null(second.ErrorCode);
+        Assert.Null(second.Error);
+    }
+
 }
