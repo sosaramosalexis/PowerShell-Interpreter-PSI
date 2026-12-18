@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Reflection;
 using PSI.Core;
 using PSI.Core.Models;
 using Xunit;
@@ -480,4 +481,32 @@ public class ExecutionerProtocolExecutorTests
         Assert.True(result.Succeeded);
         Assert.Equal(output, result.Output);
     }
+    [Fact]
+    public async Task CorruptedOutboundJsonValueFailsClosedWithoutInvokingTransport()
+    {
+        var operation = Operation();
+        // Simulate corrupted validated state after its immutable snapshot was created.
+        // This forces the adapter's outbound protocol preparation/serialization boundary
+        // to reject an undefined JsonElement without exposing implementation details.
+        typeof(ValidatedOperation)
+            .GetField("<Arguments>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(operation, new Dictionary<string, JsonElement>
+            {
+                ["Name"] = default
+            });
+
+        var transport = new StubTransport((_, _) =>
+            throw new InvalidOperationException("Transport must not be invoked."));
+        var executor = new ExecutionerProtocolExecutor(transport, () => "corr-corrupted");
+
+        var result = await executor.ExecuteAsync(operation, CancellationToken.None);
+
+        Assert.Equal(ExecutionStatus.Failed, result.Status);
+        Assert.Equal("invalid_executioner_request", result.ErrorCode);
+        Assert.Equal("Execution failed.", result.Error);
+        Assert.DoesNotContain("JsonElement", result.Error ?? string.Empty);
+        Assert.DoesNotContain("Transport must not be invoked", result.Error ?? string.Empty);
+        Assert.Null(transport.RequestJson);
+    }
+
 }
