@@ -59,3 +59,7 @@ Add versioned structured request/response models, convert immutable validated op
 
 ## 18 — Executioner protocol JSON serialization
 Implement strict JSON serialization and deserialization for versioned request and response envelopes. Preserve typed JSON arguments, use camelCase fields and stable snake_case outcome strings, reject unknown fields and invalid enum values, and validate envelopes at the deserialization boundary. Reject unsafe response combinations such as output on failed outcomes. No transport, authentication, authorization, or PowerShell execution is introduced. **Completed; CI passed on Ubuntu and Windows.**
+
+
+## 19 — Executioner protocol compatibility and required-field hardening
+Require mandatory JSON envelope fields during deserialization; add compatibility tests for canonical v1 property names, all stable outcome strings, numeric enum rejection, missing fields, and preservation of JSON value kinds. Keep strict unknown-field handling and fail-closed response invariants. No transport, authentication, authorization, or PowerShell execution is introduced. **In progress.**
