@@ -1,5 +1,6 @@
 using PSI.Core;
 using PSI.Core.Models;
+using System.Text.Json;
 using PSI.Discovery;
 
 return await RunAsync(args);
@@ -26,6 +27,10 @@ static async Task<int> RunAsync(string[] args)
 
             case "inspect":
                 return await InspectAsync(args[1..]);
+
+            case "validate":
+                if (args.Length is < 2 or > 3) return Usage();
+                return await ValidateAsync(args[1], args.Length == 3 ? args[2] : "psi-catalog.json");
 
             default:
                 return Usage();
@@ -104,6 +109,20 @@ static async Task<int> InspectAsync(string[] args)
     return 0;
 }
 
+
+static async Task<int> ValidateAsync(string requestPath, string catalogPath)
+{
+    var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+    var requestJson = await File.ReadAllTextAsync(requestPath);
+    var request = JsonSerializer.Deserialize<OperationRequest>(requestJson, jsonOptions)
+        ?? throw new InvalidDataException("Request file must contain a JSON object.");
+
+    var catalog = await new CatalogStore().LoadAsync(catalogPath);
+    var result = OperationValidator.Validate(catalog, request);
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+    return result.IsValid ? 0 : 1;
+}
+
 static Dictionary<string, string> ParseOptions(string[] args, params string[] allowed)
 {
     var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -149,8 +168,10 @@ static int Usage()
       psi refresh <catalog.json> [pwsh-executable]
       psi search <query> [--catalog <path>] [--module <name>] [--type <command-type>]
       psi inspect <command-name> [--catalog <path>] [--module <name>]
+      psi validate <request.json> [catalog.json]
 
     Search and inspect use ./psi-catalog.json unless --catalog is supplied.
+    Validate reads a structured JSON request and never executes its command.
     """);
     return 2;
 }
