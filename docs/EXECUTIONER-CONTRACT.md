@@ -43,6 +43,10 @@ Errors returned to callers must use stable codes and safe messages. Stack traces
 
 Cancellation is a transport/runtime cancellation signal, not a successful response. It must be propagated to the running operation and reported distinctly by the host. A timeout must not be misreported as success.
 
+## JSON wire format (version 1)
+
+The PSI implementation serializes request and response envelopes as UTF-8-compatible JSON text using camelCase property names. Outcome values are stable snake_case strings (for example, `authorization_denied`); numeric enum values are not accepted. Unknown JSON properties are rejected to prevent silently accepting caller-supplied fields such as identity or target claims. Request deserialization validates the protocol version, correlation ID, and required operation fields before returning the envelope. Response deserialization validates its correlation ID and outcome, rejects error fields on successful outcomes, and rejects output on non-success outcomes. JSON parsing and validation do not authenticate, authorize, or execute the operation.
+
 ## Required enforcement sequence
 
 1. Authenticate the caller and bind the principal to the request.
