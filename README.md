@@ -6,6 +6,18 @@ PSI is intended to sit between a user-facing interface or automation client and 
 
 PSI is not tied to a particular application, tenant, identity provider, execution service, or user interface.
 
+## Public project status dashboard
+
+PSI has a public, read-only project dashboard that brings development progress and cross-platform CI results into one view:
+
+**[Open the PSI Project Status Dashboard](https://sosaramosalexis.github.io/PowerShell-Interpreter-PSI-/)**
+
+The dashboard reads public GitHub repository and Actions data, matches workflow runs to the exact current development commit, and displays individual Ubuntu and Windows job results. It refreshes automatically and does not require a visitor to sign in.
+
+Implementation and reuse reference: [Public Project Dashboard Guide](docs/PUBLIC-PROJECT-DASHBOARD.md). The guide explains the page architecture, GitHub API data flow, exact-SHA validation, GitHub Pages setup, security considerations, and how to adapt the pattern for other repositories.
+
+Dashboard source: [index.html on the public-dashboard branch](https://github.com/sosaramosalexis/PowerShell-Interpreter-PSI-/blob/public-dashboard/index.html).
+
 ## Project goals
 
 - Build a broad, extensible knowledge layer for the PowerShell ecosystem.
