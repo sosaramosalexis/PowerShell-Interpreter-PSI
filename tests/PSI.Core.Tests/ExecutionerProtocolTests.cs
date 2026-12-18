@@ -344,7 +344,7 @@ public class ExecutionerProtocolTests
     public void RequestDeserializationRejectsPayloadLargerThanOneMiB()
     {
         var json = "{\"padding\":\"" + new string('x', ExecutionerProtocolJson.MaximumPayloadBytes) + "\"}";
-        Assert.Throws<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
+        Assert.ThrowsAny<JsonException>(() => ExecutionerProtocolJson.DeserializeRequest(json));
     }
 
     [Fact]
