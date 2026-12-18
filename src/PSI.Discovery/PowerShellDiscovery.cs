@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using PSI.Core;
 using PSI.Core.Contracts;
 using PSI.Core.Models;
@@ -37,13 +38,44 @@ public sealed class PowerShellDiscovery(string executable = "pwsh") : ICapabilit
             var json = await output;
             var stderr = await errors;
             if (process.ExitCode != 0)
-                throw new InvalidOperationException($"PowerShell exited with code {process.ExitCode}: {stderr}");
-            return CatalogJson.Deserialize(json);
+                throw new InvalidOperationException(
+                    $"PowerShell exited with code {process.ExitCode}. stderr: {Preview(stderr)} stdout: {Preview(json)}");
+
+            try
+            {
+                return CatalogJson.Deserialize(json);
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidOperationException(
+                    $"PowerShell discovery did not return valid catalog JSON. " +
+                    $"stdout length: {json.Length}; stdout preview: {Preview(json)}; " +
+                    $"stderr preview: {Preview(stderr)}",
+                    ex);
+            }
         }
         catch (OperationCanceledException)
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
             throw;
         }
+    }
+
+    private static string Preview(string value)
+    {
+        const int limit = 500;
+        var escaped = new StringBuilder();
+        foreach (var character in value.Take(limit))
+        {
+            if (char.IsControl(character))
+                escaped.Append($"\\u{(int)character:X4}");
+            else
+                escaped.Append(character);
+        }
+
+        if (value.Length > limit)
+            escaped.Append("…");
+
+        return escaped.ToString();
     }
 }
