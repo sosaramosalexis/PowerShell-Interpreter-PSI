@@ -228,4 +228,6 @@ A command being documented or discoverable does not mean it is installed, compat
 
 ## 13. Current status
 
-This document defines intended architecture and boundaries. It is not evidence that any subsystem or integration is implemented, complete, or production-ready. Each implementation stage must be validated with tests and documented support matrices.
+The repository currently implements local PowerShell discovery, versioned catalog persistence and search, command inspection, and deterministic validation of structured command requests against discovered parameter metadata. Validation produces a normalized operation description only; it does not authenticate callers, authorize operations, request approval, or execute PowerShell.
+
+Tenant/identity connectors, deployment policy enforcement, and a controlled Executioner remain future stages. Each implementation stage must be validated with tests and documented support matrices.
